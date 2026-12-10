@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-final class BluetoothMenuRow: NSButton {
+final class SoundDeviceMenuRow: NSButton {
     private let performPrimaryAction: () -> Void
     private let performDisconnect: (() -> Void)?
     private let connectionStatus: NSTextField?
@@ -15,7 +15,7 @@ final class BluetoothMenuRow: NSButton {
         performPrimaryAction = action
         performDisconnect = disconnect
         connectionStatus = subtitle.map { NSTextField(labelWithString: $0) }
-        super.init(frame: NSRect(x: 0, y: 0, width: 286, height: subtitle == nil ? 28 : 37))
+        super.init(frame: NSRect(x: 0, y: 0, width: 286, height: subtitle == nil ? 28 : 38))
         autoresizingMask = [.width]
         isBordered = false
         focusRingType = .none
@@ -56,10 +56,8 @@ final class BluetoothMenuRow: NSButton {
             let percent = NSTextField(labelWithString: Double(battery).formatted(.percent.scale(1)))
             percent.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
             percent.textColor = .secondaryLabelColor
-            let level = Int((Double(battery) / 25).rounded()) * 25
             let batteryIcon = NSImageView()
-            batteryIcon.image = NSImage(systemSymbolName: "battery.\(level)percent", accessibilityDescription: nil)
-            batteryIcon.contentTintColor = .secondaryLabelColor
+            batteryIcon.image = Self.batteryImage(level: battery)
             let reading = NSStackView(views: [percent, batteryIcon])
             reading.alignment = .centerY
             reading.spacing = 4
@@ -81,6 +79,25 @@ final class BluetoothMenuRow: NSButton {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private static func batteryImage(level: Int) -> NSImage {
+        NSImage(size: NSSize(width: 20, height: 10), flipped: false) { bounds in
+            let body = NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width - 2, height: bounds.height)
+            let terminal = NSRect(x: body.maxX + 1, y: body.midY - 1.5, width: 1, height: 3)
+            let outline = NSBezierPath(roundedRect: body, xRadius: 2.5, yRadius: 2.5)
+            NSColor.secondaryLabelColor.withAlphaComponent(0.25).setFill()
+            outline.fill()
+            NSBezierPath(roundedRect: terminal, xRadius: 0.5, yRadius: 0.5).fill()
+
+            NSGraphicsContext.saveGraphicsState()
+            outline.addClip()
+            NSColor.secondaryLabelColor.setFill()
+            NSBezierPath.fill(NSRect(x: body.minX, y: body.minY,
+                                     width: body.width * CGFloat(level) / 100, height: body.height))
+            NSGraphicsContext.restoreGraphicsState()
+            return true
+        }
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         super.hitTest(point) == nil ? nil : self

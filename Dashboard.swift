@@ -587,7 +587,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         populate(menu, for:slot.map { prefs.assignments[$0] })
     }
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        for case let row as BluetoothMenuRow in menu.items.compactMap(\.view) {
+        for case let row as SoundDeviceMenuRow in menu.items.compactMap(\.view) {
             row.needsDisplay = true
         }
     }

@@ -97,12 +97,8 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
                            disconnect: (() -> Void)? = nil, action: @escaping () -> Void) {
         let title = device.nameOrAddress ?? localized("Bluetooth機器")
         let symbol = Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor)
-        let item = menu.deviceItem(title, symbol: symbol, selected: selected, target: self,
-                                   action: #selector(BluetoothMenuRow.activate), value: device)
-        let row = BluetoothMenuRow(item: item, subtitle: subtitle, battery: Self.batteryLevel(for: device),
-                                   action: action, disconnect: disconnect)
-        item.view = row
-        item.target = row
+        let row = menu.deviceItem(title, symbol: symbol, selected: selected, subtitle: subtitle,
+                                  battery: Self.batteryLevel(for: device), disconnect: disconnect, action: action)
         row.operationObservation = $operation.sink { [weak row] operation in
             row?.updateOperation(busy: operation?.device == device, enabled: operation == nil)
         }

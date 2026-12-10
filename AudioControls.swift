@@ -132,8 +132,10 @@ extension NSMenu {
         item.representedObject = value
         return item
     }
-    func deviceItem(_ title: String, symbol: String, selected: Bool, target: AnyObject, action: Selector, value: Any) -> NSMenuItem {
-        let item = command(title, target: target, action: action, value: value)
+    @discardableResult
+    func deviceItem(_ title: String, symbol: String, selected: Bool, subtitle: String? = nil, battery: Int? = nil,
+                    disconnect: (() -> Void)? = nil, action: @escaping () -> Void) -> SoundDeviceMenuRow {
+        let item = NSMenuItem(title: title, action: #selector(SoundDeviceMenuRow.activate), keyEquivalent: "")
         item.setAccessibilityValue(NSNumber(value: selected))
         let size = NSSize(width: 22, height: 22)
         item.image = NSImage(size: size, flipped: false) { bounds in
@@ -152,10 +154,11 @@ extension NSMenu {
             }
             return true
         }
-        if #available(macOS 27.0, *) {
-            item.preferredImageVisibility = .visible
-        }
-        return item
+        let row = SoundDeviceMenuRow(item: item, subtitle: subtitle, battery: battery, action: action, disconnect: disconnect)
+        item.view = row
+        item.target = row
+        addItem(item)
+        return row
     }
     func detail(_ title: String) {
         addItem(withTitle: title, action: nil, keyEquivalent: "")
@@ -308,20 +311,16 @@ final class AudioControls: NSObject {
                 continue
             }
             guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
-            let item = menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current,
-                                       target: self, action: #selector(selectDevice), value: id)
-            item.tag = Int(scope)
+            menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current) { [weak self, weak menu] in
+                menu?.cancelTracking()
+                guard AudioRouting.select(id, scope) else { NSSound.beep(); return }
+                self?.bluetooth.cancelPendingSelection(in: scope)
+            }
         }
         for device in withoutRoute {
             bluetooth.addAudioDevice(device, scope: scope, to: menu)
         }
         if menu.items.count == initialCount { menu.detail(localized("利用可能な機器なし")) }
-    }
-
-    @objc private func selectDevice(_ item: NSMenuItem) {
-        let scope = UInt32(item.tag)
-        guard let id = item.representedObject as? UInt32, AudioRouting.select(id, scope) else { NSSound.beep(); return }
-        bluetooth.cancelPendingSelection(in: scope)
     }
 
     func addSystemSettings(to menu: NSMenu, title: String, pane: String) {

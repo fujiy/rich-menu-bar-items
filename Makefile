@@ -1,7 +1,7 @@
 .PHONY: all
 all: Rich\ Menu\ Bar\ Items.app/Contents/MacOS/RichMenuBarItems
 
-SOURCES := main.swift TopPanel.swift Dashboard.swift Settings.swift Metrics.swift Localization.swift AudioControls.swift BluetoothControls.swift BluetoothMenuRow.swift
+SOURCES := main.swift TopPanel.swift Dashboard.swift Settings.swift Metrics.swift Localization.swift AudioControls.swift BluetoothControls.swift SoundDeviceMenuRow.swift
 
 Rich\ Menu\ Bar\ Items.app/Contents/MacOS/RichMenuBarItems: $(SOURCES) Makefile Info.plist $(wildcard Resources/*.lproj/*.strings)
 	mkdir -p "Rich Menu Bar Items.app/Contents/MacOS"
