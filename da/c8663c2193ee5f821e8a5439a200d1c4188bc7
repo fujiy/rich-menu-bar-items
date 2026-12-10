@@ -1,0 +1,24 @@
+Dashboard.swift
+  s_64bd8eec966499::t_043ab37f6340da 80-85,88,90,92,95
+  s_64bd8eec966499::t_94639ab708c8df 4,6,17-33,45-63,66-67,69-72,86-87,89,91,93-94,105,168-173,178-179,187,196-200,202-203,205,211,280-281,287,299-302,311-313,468-469,476-480,485,502-508,515-517,519-520,565
+Settings.swift
+  s_64bd8eec966499::t_94639ab708c8df 1-95
+Makefile
+  s_64bd8eec966499::t_94639ab708c8df 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dac8663c2193ee5f821e8a5439a200d1c4188bc7",
+  "prompts": {},
+  "sessions": {
+    "s_64bd8eec966499": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25c04-beca-7d20-9be4-8d15912bedaa",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
