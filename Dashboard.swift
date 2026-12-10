@@ -29,11 +29,20 @@ final class Preferences: ObservableObject {
     @Published var fullHeight: Bool { didSet { save() } }
     @Published var layouts: [String:DisplayLayout] { didSet { save() } }
     func layout(for key: String) -> DisplayLayout { layouts[key] ?? DisplayLayout(enabled: enabled) }
+    // Index identifies a physical status item. Its assigned widget can move independently.
+    @Published var assignments: [Widget] { didSet { save() } }
+    @Published private(set) var orderedWidgets: [Widget] = []
+    var moveWidget: ((Widget, Int) -> Void)?
+    func updateOrder(_ widgets: [Widget]) {
+        if orderedWidgets != widgets { orderedWidgets = widgets }
+    }
     var changed: (() -> Void)?
     private let defaults: UserDefaults
     init(_ defaults: UserDefaults) {
         self.defaults = defaults
         let saved = defaults.dictionary(forKey: "widgetPreferences") ?? [:]
+        let mapping = (saved["assignments"] as? [String] ?? []).compactMap(Widget.init(rawValue:))
+        assignments = mapping.count == Widget.allCases.count && Set(mapping) == Set(Widget.allCases) ? mapping : Widget.allCases
         layouts = (saved["layouts"] as? Data).flatMap { try? PropertyListDecoder().decode([String:DisplayLayout].self, from:$0) } ?? [:]
         enabled = (saved["enabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? Set(Widget.allCases)
         charts = saved["charts"] as? [String:String] ?? [:]
@@ -45,7 +54,7 @@ final class Preferences: ObservableObject {
     }
     func chart(_ w: Widget) -> Chart { charts[w.rawValue].flatMap(Chart.init(rawValue:)) ?? .value }
     private func save() {
-        defaults.set(["layouts": (try? PropertyListEncoder().encode(layouts)) ?? Data(), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"fullHeight":fullHeight], forKey: "widgetPreferences")
+        defaults.set(["assignments":assignments.map(\.rawValue), "layouts": (try? PropertyListEncoder().encode(layouts)) ?? Data(), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"fullHeight":fullHeight], forKey: "widgetPreferences")
         changed?()
     }
 }
@@ -71,6 +80,22 @@ struct SettingsView: View {
                     ), in: 85...150, step: 5)
                     if prefs.layouts[screenKey] != nil {
                         Button("項目と横幅を共通設定に戻す") { prefs.layouts.removeValue(forKey:screenKey) }
+                    }
+                }
+            }
+            if screenKey.isEmpty && !prefs.orderedWidgets.isEmpty {
+                Section("メニューバーの並び順（左から）") {
+                    ForEach(prefs.orderedWidgets) { w in
+                        HStack {
+                            Text(w.rawValue)
+                            Spacer()
+                            Button { prefs.moveWidget?(w,-1) } label: { Image(systemName:"chevron.up") }
+                                .disabled(w == prefs.orderedWidgets.first)
+                                .accessibilityLabel(w.rawValue + "を左へ")
+                            Button { prefs.moveWidget?(w,1) } label: { Image(systemName:"chevron.down") }
+                                .disabled(w == prefs.orderedWidgets.last)
+                                .accessibilityLabel(w.rawValue + "を右へ")
+                        }.buttonStyle(.borderless)
                     }
                 }
             }
@@ -132,7 +157,7 @@ private struct SamplePoint {
 final class Strip: NSView {
     unowned let dashboard: Dashboard
     let profileKey: String
-    var layout: DisplayLayout { dashboard.prefs.layout(for:profileKey) }
+    var widget: Widget?
     init(_ dashboard: Dashboard, profileKey: String) {
         self.dashboard = dashboard
         self.profileKey = profileKey
@@ -148,14 +173,9 @@ final class Strip: NSView {
     override func mouseEntered(with event: NSEvent) { dashboard.watchDrag() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        let x = convert(event.locationInWindow, from: nil).x
-        var left: CGFloat = 0
-        for w in layout.widgets {
-            if x < left + layout.width(of:w) {
-                dashboard.menu(for: w).popUp(positioning: nil, at: NSPoint(x: left,y: -1), in: self)
-                return
-            }
-            left += layout.width(of:w)
+        if let widget {
+            dashboard.menu(for: widget).popUp(positioning:nil, at:NSPoint(x:0,y:-1), in:self)
+            return
         }
         dashboard.showSettings()
     }
@@ -183,44 +203,41 @@ final class Strip: NSView {
     }
     override func draw(_ dirtyRect: NSRect) {
         let scale = min(1,bounds.height/40)
-        var x: CGFloat = 0
-        if layout.widgets.isEmpty {
-            symbol("gearshape", in: bounds.insetBy(dx:4,dy:4))
+        guard let w = widget else {
+            symbol("gearshape", in:bounds.insetBy(dx:4,dy:4))
+            return
         }
-        for w in layout.widgets {
-            let width = layout.width(of:w)
-            let top = CGRect(x:x,y:bounds.midY+1*scale,width:width,height:18*scale)
-            let lower = CGRect(x:x,y:bounds.midY-17*scale,width:width,height:16*scale)
-            let r = dashboard.readings[w]
-            switch w {
-            case .clock:
-                let strings = dashboard.timeStrings()
-                text(strings.0, 15*scale, top, .medium)
-                text(strings.1, 11*scale, lower)
-            case .battery, .sound:
-                var iconRect = top
-                if let accessory = r?.accessorySymbol {
-                    iconRect.size.width -= 11
-                    symbol(accessory, in: CGRect(x: iconRect.maxX, y: top.midY-5, width: 9, height: 10))
-                }
-                symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: iconRect)
-                if w == .sound, let v = r?.level {
-                    let track = CGRect(x:lower.midX-13,y:lower.midY-2,width:26,height:4)
-                    NSColor.labelColor.withAlphaComponent(0.23).setFill()
-                    NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
-                    NSColor.labelColor.setFill()
-                    NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
-                } else { text(r?.value ?? "—", 11*scale, lower) }
-            default:
-                text(w.rawValue, 11*scale, top, .semibold)
-                switch dashboard.prefs.chart(w) {
-                case .value: text(r?.value ?? "—", 11*scale, lower)
-                case .pie:
-                    if let r { pie(r.parts, in:lower) } else { text("—",11*scale,lower) }
-                case .line: history(w,in:lower.insetBy(dx:4,dy:1))
-                }
+        let width = bounds.width
+        let top = CGRect(x:0,y:bounds.midY+1*scale,width:width,height:18*scale)
+        let lower = CGRect(x:0,y:bounds.midY-17*scale,width:width,height:16*scale)
+        let r = dashboard.readings[w]
+        switch w {
+        case .clock:
+            let strings = dashboard.timeStrings()
+            text(strings.0, 15*scale, top, .medium)
+            text(strings.1, 11*scale, lower)
+        case .battery, .sound:
+            var iconRect = top
+            if let accessory = r?.accessorySymbol {
+                iconRect.size.width -= 11
+                symbol(accessory, in: CGRect(x: iconRect.maxX, y: top.midY-5, width: 9, height: 10))
             }
-            x += width
+            symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: iconRect)
+            if w == .sound, let v = r?.level {
+                let track = CGRect(x:lower.midX-13,y:lower.midY-2,width:26,height:4)
+                NSColor.labelColor.withAlphaComponent(0.23).setFill()
+                NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
+                NSColor.labelColor.setFill()
+                NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
+            } else { text(r?.value ?? "—", 11*scale, lower) }
+        default:
+            text(w.rawValue, 11*scale, top, .semibold)
+            switch dashboard.prefs.chart(w) {
+            case .value: text(r?.value ?? "—", 11*scale, lower)
+            case .pie:
+                if let r { pie(r.parts, in:lower) } else { text("—",11*scale,lower) }
+            case .line: history(w,in:lower.insetBy(dx:4,dy:1))
+            }
         }
     }
     private func pie(_ parts: [Double], in rect: CGRect) {
@@ -266,7 +283,7 @@ final class Strip: NSView {
     }
 }
 
-final class Dashboard: NSObject {
+final class Dashboard: NSObject, NSMenuDelegate {
     let prefs: Preferences
     private let sampler = Sampler()
     private let queue = DispatchQueue(label:"DynamicSea.metrics",qos:.utility)
@@ -281,9 +298,15 @@ final class Dashboard: NSObject {
         let barHeight: CGFloat
         let appearance: NSAppearance
     }
-    private var panels: [CGDirectDisplayID:TopPanel] = [:]
-    private var anchors: [CGDirectDisplayID:Anchor] = [:]
-    private(set) var spacer: NSStatusItem!
+    private struct PanelKey: Hashable {
+        var screen: CGDirectDisplayID
+        var slot: Int
+    }
+    private var panels: [PanelKey:TopPanel] = [:]
+    private var anchors: [PanelKey:Anchor] = [:]
+    private var items: [Int:NSStatusItem] = [:]
+    private var slotOrder: [Int] = []
+    private var fallback: NSStatusItem?
     private var dragTimer: Timer?
     private var dragStart: (panel: TopPanel, mouseX: CGFloat, originX: CGFloat)?
     private var mouseWasDown = false
@@ -293,11 +316,7 @@ final class Dashboard: NSObject {
     init(defaults: UserDefaults = UserDefaults(suiteName:"local.dynamicsea.widgets")!) {
         prefs = Preferences(defaults)
         super.init()
-        UserDefaults.standard.register(defaults:["NSStatusItem Preferred Position DynamicSeaSpacer":180.0])
-        spacer = NSStatusBar.system.statusItem(withLength:24)
-        spacer.autosaveName = "DynamicSeaSpacer"
-        spacer.button?.setAccessibilityLabel("Dynamic Sea")
-        spacer.menu = menu(for:nil)
+        prefs.moveWidget = { [weak self] widget, offset in self?.move(widget, by:offset) }
         prefs.changed = { [weak self] in self?.configure() }
         NotificationCenter.default.addObserver(self, selector:#selector(configure), name:NSApplication.didChangeScreenParametersNotification, object:nil)
         configure()
@@ -313,8 +332,40 @@ final class Dashboard: NSObject {
         selected = layouts.reduce(into: Set<Widget>()) { $0.formUnion($1.enabled) }
         history = history.filter { selected.contains($0.key) }
         readings = readings.filter { selected.contains($0.key) }
-        let width = layouts.map(\.width).max() ?? 24
-        if spacer.length != width { spacer.length = width }
+        for slot in prefs.assignments.indices.reversed() {
+            let widget = prefs.assignments[slot]
+            guard selected.contains(widget) else {
+                if let item = items.removeValue(forKey:slot) { NSStatusBar.system.removeStatusItem(item) }
+                continue
+            }
+            let width = layouts.filter { $0.enabled.contains(widget) }.map { $0.width(of:widget) }.max() ?? widget.width
+            let item: NSStatusItem
+            if let existing = items[slot] {
+                item = existing
+            } else {
+                let name = "DynamicSeaSlot\(slot)"
+                // A default for new installations. User moves are saved by AppKit.
+                UserDefaults.standard.register(defaults:["NSStatusItem Preferred Position " + name:180 + (Widget.allCases.count-slot)*5])
+                item = NSStatusBar.system.statusItem(withLength:width)
+                item.autosaveName = name
+                items[slot] = item
+            }
+            if item.length != width { item.length = width }
+            item.button?.setAccessibilityLabel(widget.rawValue)
+            if item.menu?.title != widget.rawValue {
+                let nativeMenu = menu(for:widget)
+                nativeMenu.delegate = self
+                item.menu = nativeMenu
+            }
+        }
+        if items.isEmpty && fallback == nil {
+            fallback = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+            fallback?.button?.image = NSImage(systemSymbolName:"gearshape", accessibilityDescription:"Dynamic Sea 設定")
+            fallback?.menu = menu(for:nil)
+        } else if !items.isEmpty, let fallback {
+            NSStatusBar.system.removeStatusItem(fallback)
+            self.fallback = nil
+        }
         nextSample = 0
         redraw()
         tick()
@@ -403,54 +454,78 @@ final class Dashboard: NSObject {
         let screens = NSScreen.screens
         let number = NSDeviceDescriptionKey("NSScreenNumber")
         let connected = Set(screens.compactMap { $0.deviceDescription[number] as? CGDirectDisplayID })
-        for id in panels.keys where !connected.contains(id) {
-            if dragStart?.panel === panels[id] { dragStart = nil }
-            panels.removeValue(forKey:id)?.orderOut(nil)
-            anchors.removeValue(forKey:id)
+        for key in panels.keys where !connected.contains(key.screen) || items[key.slot] == nil {
+            if dragStart?.panel === panels[key] { dragStart = nil }
+            panels.removeValue(forKey:key)?.orderOut(nil)
+            anchors.removeValue(forKey:key)
         }
-        guard let button = spacer.button else { return }
-        // Let Command-drag reach the native spacer while keeping the strip visible.
-        let passMouseToSpacer = NSEvent.modifierFlags.contains(.command)
-        // AppKit reports the status item's rectangle on just one display at a time.
-        // Remember its trailing edge independently of item width and display origin.
-        var current: Anchor?
-        if let host = button.window {
-            let slot = host.convertToScreen(button.convert(button.bounds,to:nil))
-            if abs(slot.width - spacer.length) < 1,
-               let screen = screens.first(where: { s in
-                   s.frame.contains(NSPoint(x:slot.midX,y:slot.midY)) &&
-                   abs(s.frame.maxY-slot.maxY) < 48
-               }), let id = screen.deviceDescription[number] as? CGDirectDisplayID {
-                let height = screen.safeAreaInsets.top > 0 ? CGFloat(45) : externalHeight(screen)
-                let anchor = Anchor(rightInset:screen.frame.maxX-slot.maxX,barHeight:height,appearance:button.effectiveAppearance)
-                anchors[id] = anchor
-                current = anchor
+        let command = NSEvent.modifierFlags.contains(.command)
+        var coordinates: [CGDirectDisplayID:[(slot:Int,x:CGFloat)]] = [:]
+        for (slot,item) in items {
+            let widget = prefs.assignments[slot]
+            var current: Anchor?
+            if let button = item.button, let host = button.window {
+                let rect = host.convertToScreen(button.convert(button.bounds,to:nil))
+                if abs(rect.width-item.length)<1, let screen = screens.first(where:{ $0.frame.contains(NSPoint(x:rect.midX,y:rect.midY)) && abs($0.frame.maxY-rect.maxY)<48 }),
+                   let id = screen.deviceDescription[number] as? CGDirectDisplayID {
+                    let key = PanelKey(screen:id,slot:slot)
+                    let height = screen.safeAreaInsets.top > 0 ? CGFloat(45) : externalHeight(screen)
+                    let anchor = Anchor(rightInset:screen.frame.maxX-rect.maxX,barHeight:height,appearance:button.effectiveAppearance)
+                    if let previous = anchors[key], abs(previous.rightInset-anchor.rightInset)>0.5 {
+                        // Other menu bars mirror the rearrangement; remeasure them when focused.
+                        for other in anchors.keys where other.slot == slot && other.screen != id { anchors.removeValue(forKey:other) }
+                    }
+                    anchors[key] = anchor
+                    current = anchor
+                    coordinates[id,default:[]].append((slot,rect.midX))
+                }
+            }
+            for screen in screens {
+                guard let id = screen.deviceDescription[number] as? CGDirectDisplayID, let profile = displayKeys[id] else { continue }
+                let key = PanelKey(screen:id,slot:slot)
+                let layout = prefs.layout(for:profile)
+                guard layout.enabled.contains(widget), let anchor = anchors[key] ?? current else {
+                    panels[key]?.orderOut(nil)
+                    continue
+                }
+                let panel = panels[key] ?? makePanel(profileKey:profile)
+                panels[key] = panel
+                let strip = panel.contentView as! Strip
+                if strip.widget != widget { strip.widget = widget; strip.needsDisplay = true }
+                if panel.ignoresMouseEvents != command { panel.ignoresMouseEvents = command }
+                if panel === dragStart?.panel { continue }
+                let bar = anchors[key]?.barHeight ?? (screen.safeAreaInsets.top > 0 ? 45 : externalHeight(screen))
+                let height = prefs.fullHeight ? bar : min(bar,45/screen.backingScaleFactor)
+                let width = layout.width(of:widget)
+                let frame = NSRect(x:screen.frame.maxX-anchor.rightInset-width, y:screen.frame.maxY-(bar+height)/2,width:width,height:height)
+                let horizontalAreas = [screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap { $0 }
+                let areas = horizontalAreas.isEmpty ? [screen.frame] : horizontalAreas
+                guard areas.contains(where:{ frame.minX >= $0.minX && frame.maxX <= $0.maxX }) else {
+                    if panel.isVisible { panel.orderOut(nil) }
+                    continue
+                }
+                if panel.frame != frame { panel.setFrame(frame,display:true) }
+                if panel.appearance?.name != anchor.appearance.name { panel.appearance = anchor.appearance }
+                if !panel.isVisible { panel.orderFrontRegardless() }
+                if frame.contains(NSEvent.mouseLocation) { watchDrag() }
             }
         }
-        for screen in screens {
-            guard let id = screen.deviceDescription[number] as? CGDirectDisplayID else { continue }
-            guard let key = displayKeys[id] else { continue }
-            let panel = panels[id] ?? makePanel(profileKey:key)
-            panels[id] = panel
-            if panel.ignoresMouseEvents != passMouseToSpacer { panel.ignoresMouseEvents = passMouseToSpacer }
-            if panel === dragStart?.panel { continue }
-            guard let anchor = anchors[id] ?? current else { continue }
-            let builtInBand = screen.safeAreaInsets.top > 0
-            let bar = anchors[id]?.barHeight ?? (builtInBand ? 45 : externalHeight(screen))
-            let height = prefs.fullHeight ? bar : min(bar,45/screen.backingScaleFactor)
-            let width = prefs.layout(for:key).width
-            let frame = NSRect(x:screen.frame.maxX-anchor.rightInset-width,
-                               y:screen.frame.maxY-(bar+height)/2,width:width,height:height)
-            let permitted = screen.auxiliaryTopRightArea ?? screen.frame
-            guard frame.minX >= permitted.minX, frame.maxX <= permitted.maxX else {
-                if panel.isVisible { panel.orderOut(nil) }
-                continue
-            }
-            if panel.frame != frame { panel.setFrame(frame,display:true) }
-            if panel.appearance?.name != anchor.appearance.name { panel.appearance = anchor.appearance }
-            if !panel.isVisible { panel.orderFrontRegardless() }
-            if frame.contains(NSEvent.mouseLocation) { watchDrag() }
+        if dragStart == nil, NSEvent.pressedMouseButtons & 1 == 0,
+           let measured = coordinates.values.first(where:{ $0.count == items.count && Set($0.map(\.x)).count == items.count }) {
+            slotOrder = measured.sorted { $0.x < $1.x }.map(\.slot)
+        } else {
+            slotOrder.removeAll { items[$0] == nil }
+            slotOrder += items.keys.sorted().filter { !slotOrder.contains($0) }
         }
+        prefs.updateOrder(slotOrder.map { prefs.assignments[$0] })
+    }
+
+    private func move(_ widget: Widget, by offset: Int) {
+        guard let index = slotOrder.firstIndex(where:{ prefs.assignments[$0] == widget }),
+              slotOrder.indices.contains(index + offset) else { return }
+        var mapping = prefs.assignments
+        mapping.swapAt(slotOrder[index], slotOrder[index + offset])
+        prefs.assignments = mapping
     }
     private func externalHeight(_ screen: NSScreen) -> CGFloat {
         let reserved = screen.frame.maxY - screen.visibleFrame.maxY
@@ -465,7 +540,15 @@ final class Dashboard: NSObject {
         return (time,formatter.string(from:date))
     }
     func menu(for w: Widget?) -> NSMenu {
-        let menu = NSMenu()
+        let menu = NSMenu(title:w?.rawValue ?? "Dynamic Sea")
+        populate(menu, for:w)
+        return menu
+    }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        populate(menu, for:Widget(rawValue:menu.title))
+    }
+    private func populate(_ menu: NSMenu, for w: Widget?) {
+        menu.removeAllItems()
         if let w {
             let r = readings[w]
             let info = w == .clock ? timeStrings().1 : [r?.value,r?.detail].compactMap{$0}.joined(separator:"　")
@@ -479,7 +562,6 @@ final class Dashboard: NSObject {
         }
         menu.addItem(withTitle:"設定…",action:#selector(showSettings),keyEquivalent:",").target = self
         menu.addItem(withTitle:"Dynamic Seaを終了",action:#selector(quit),keyEquivalent:"q").target = self
-        return menu
     }
     @objc private func toggleUTC() { prefs.utc.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
@@ -497,7 +579,7 @@ final class Dashboard: NSObject {
         settings?.makeKeyAndOrderFront(nil)
     }
     func report() {
-        print("spacer",spacer.button?.window?.frame as Any)
+        print("items",items.count,"order",prefs.orderedWidgets.map(\.rawValue))
         for (id,panel) in panels { print("display",id,"panel",panel.frame,"visible",panel.isVisible) }
         for w in Widget.allCases where selected.contains(w) { print(w.rawValue,readings[w]?.value ?? (w == .clock ? timeStrings().0 : "—"),readings[w]?.detail ?? "",history[w]?.count ?? 0) }
     }
