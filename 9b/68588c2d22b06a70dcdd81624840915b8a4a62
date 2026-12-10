@@ -1,0 +1,19 @@
+Dashboard.swift
+  s_64bd8eec966499::t_0bfde69535d9fa 364-365,387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9b68588c2d22b06a70dcdd81624840915b8a4a62",
+  "prompts": {},
+  "sessions": {
+    "s_64bd8eec966499": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25c04-beca-7d20-9be4-8d15912bedaa",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
