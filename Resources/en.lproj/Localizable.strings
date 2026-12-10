@@ -26,10 +26,10 @@
 "履歴グラフ" = "History graph";
 "Disk" = "Disk";
 "Network" = "Network";
-"Dynamic Sea 設定" = "Dynamic Sea Settings";
+"設定" = "Settings";
 "クリックで詳細、右クリックで設定" = "Click for details, right-click for settings";
 "設定…" = "Settings…";
-"Dynamic Seaを終了" = "Quit Dynamic Sea";
+"終了" = "Quit";
 "cpu.detail" = "User %@   System %@   Idle %@";
 "gpu.detail" = "In use %@   Idle %@";
 "ram.detail" = "%.1f / %.1f GB used (anonymous, wired, compressed)";

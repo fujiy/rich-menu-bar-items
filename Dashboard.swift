@@ -349,7 +349,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         }
         if items.isEmpty && fallback == nil {
             fallback = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-            fallback?.button?.image = NSImage(systemSymbolName:"gearshape", accessibilityDescription:localized("Dynamic Sea 設定"))
+            fallback?.button?.image = NSImage(systemSymbolName:"gearshape", accessibilityDescription:localized("設定"))
             fallback?.menu = menu(for:nil)
         } else if !items.isEmpty, let fallback {
             NSStatusBar.system.removeStatusItem(fallback)
@@ -552,7 +552,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         return (time,formatter.string(from:date))
     }
     func menu(for w: Widget?) -> NSMenu {
-        let menu = NSMenu(title:w.map { localized($0.rawValue) } ?? "Dynamic Sea")
+        let menu = NSMenu(title:w.map { localized($0.rawValue) } ?? localized("設定"))
         populate(menu, for:w)
         return menu
     }
@@ -574,14 +574,14 @@ final class Dashboard: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         menu.addItem(withTitle:localized("設定…"),action:#selector(showSettings),keyEquivalent:",").target = self
-        menu.addItem(withTitle:localized("Dynamic Seaを終了"),action:#selector(quit),keyEquivalent:"q").target = self
+        menu.addItem(withTitle:localized("終了"),action:#selector(quit),keyEquivalent:"q").target = self
     }
     @objc private func toggleUTC() { prefs.utc.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc func showSettings() {
         if settings == nil {
             let w = NSWindow(contentRect:.zero,styleMask:[.titled,.closable],backing:.buffered,defer:false)
-            w.title = localized("Dynamic Sea 設定")
+            w.title = localized("設定")
             w.contentView = NSHostingView(rootView: SettingsView(prefs:prefs))
             w.setContentSize(NSSize(width:700,height:535))
             w.isReleasedWhenClosed = false

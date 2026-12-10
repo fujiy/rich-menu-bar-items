@@ -116,7 +116,7 @@ if statusMode {
     let menu = NSMenu()
     menu.addItem(withTitle: localized("Local time / UTC"), action: #selector(StatusActions.toggleTimeZone), keyEquivalent: "").target = actions
     menu.addItem(.separator())
-    menu.addItem(withTitle: localized("Dynamic Seaを終了"), action: #selector(StatusActions.quit), keyEquivalent: "").target = actions
+    menu.addItem(withTitle: localized("終了"), action: #selector(StatusActions.quit), keyEquivalent: "").target = actions
     item = NSStatusBar.system.statusItem(withLength: 124)
     item?.menu = menu
     refreshStatusClock()

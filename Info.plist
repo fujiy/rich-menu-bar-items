@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.dynamicsea.app</string>
-<key>CFBundleExecutable</key><string>DynamicSea</string>
-<key>CFBundleName</key><string>Dynamic Sea</string>
+<key>CFBundleExecutable</key><string>RichMenuBarItems</string>
+<key>CFBundleName</key><string>Rich Menu Bar Items</string>
+<key>CFBundleDisplayName</key><string>Rich Menu Bar Items</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
