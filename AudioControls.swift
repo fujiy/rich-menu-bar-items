@@ -166,6 +166,27 @@ extension NSMenu {
     }
 }
 
+private final class MenuVolumeSliderCell: NSSliderCell {
+    override func drawBar(inside rect: NSRect, flipped: Bool) {
+        super.drawBar(inside: rect, flipped: flipped)
+        guard isEnabled, doubleValue > minValue else { return }
+
+        // AppKit draws the track inactive in menu windows.
+        let rightToLeft = controlView?.userInterfaceLayoutDirection == .rightToLeft
+        let start = rightToLeft ? rect.maxX : rect.minX
+        let end = doubleValue == maxValue
+            ? (rightToLeft ? rect.minX : rect.maxX)
+            : knobRect(flipped: flipped).midX
+        let fill = NSRect(x: min(start, end), y: rect.minY, width: abs(end - start), height: rect.height)
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).addClip()
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath.fill(fill)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
 private final class VolumeMenuView: NSStackView {
     private static let speakerConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
     private let device: AudioRouting.ID
@@ -193,6 +214,7 @@ private final class VolumeMenuView: NSStackView {
         mute.setAccessibilityLabel(localized("ミュート"))
         mute.widthAnchor.constraint(equalToConstant: 22).isActive = true
 
+        slider.cell = MenuVolumeSliderCell()
         slider.minValue = 0
         slider.maxValue = 1
         slider.isContinuous = true
