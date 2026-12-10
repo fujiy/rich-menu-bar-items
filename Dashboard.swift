@@ -448,6 +448,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
             panels.removeValue(forKey:key)?.orderOut(nil)
             anchors.removeValue(forKey:key)
         }
+        let activeDisplay = NSScreen.main?.deviceDescription[number] as? CGDirectDisplayID
         let command = NSEvent.modifierFlags.contains(.command)
         var coordinates: [CGDirectDisplayID:[(slot:Int,x:CGFloat)]] = [:]
         for (slot,item) in items {
@@ -490,6 +491,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 let panel = panels[key] ?? makePanel(profileKey:profile)
                 panels[key] = panel
                 let strip = panel.contentView as! Strip
+                let opacity: CGFloat = activeDisplay == nil || activeDisplay == id ? 1 : 0.65
+                if strip.alphaValue != opacity { strip.alphaValue = opacity }
                 if strip.widget != widget {
                     strip.widget = widget
                     strip.toolTip = widget.rawValue + " · クリックで詳細、右クリックで設定"
