@@ -57,7 +57,7 @@
 "フル充電まで約%d分" = "About %d min until fully charged";
 "電源：%@" = "Power Source: %@";
 "電源アダプタ" = "Power Adapter";
-"電力モード" = "Energy Mode";
+"電力モード：%@" = "Energy Mode: %@";
 "自動" = "Automatic";
 "低電力" = "Low Power";
 "高出力" = "High Power";

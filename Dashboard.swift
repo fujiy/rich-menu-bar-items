@@ -625,13 +625,14 @@ final class Dashboard: NSObject, NSMenuDelegate {
         } else if w == .battery {
             let r = readings[.battery]
             let title = NSTextField(labelWithString: localized("バッテリー"))
-            title.font = .boldSystemFont(ofSize: 14)
+            title.font = .boldSystemFont(ofSize: 13)
+            title.setContentHuggingPriority(.defaultLow, for: .horizontal)
             let percent = NSTextField(labelWithString: r?.value ?? "—")
-            percent.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
+            percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
             percent.textColor = .secondaryLabelColor
             percent.setContentHuggingPriority(.required, for: .horizontal)
             let heading = NSStackView(views: [title, percent])
-            heading.frame = NSRect(x: 0, y: 0, width: 286, height: 34)
+            heading.frame = NSRect(x: 0, y: 0, width: 286, height: 28)
             heading.autoresizingMask = [.width]
             heading.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
             heading.alignment = .centerY
@@ -646,11 +647,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 if r.batteryOnAC == true { menu.detail(r.detail) }
                 if let minutes = r.chargeMinutes { menu.detail(localized("フル充電まで約%d分", minutes)) }
                 if let energy = r.energyMode {
-                    menu.addItem(.separator())
-                    menu.addItem(.sectionHeader(title: localized("電力モード")))
-                    for mode in (energy.supportsHigh ? [EnergyMode.Mode.automatic, .low, .high] : [.automatic, .low]) {
-                        menu.deviceItem(mode.title, symbol: mode.symbol, selected: energy.current == mode)
-                    }
+                    menu.detail(localized("電力モード：%@", energy.title))
                 }
             }
             menu.addItem(.separator())

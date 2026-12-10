@@ -30,45 +30,30 @@ struct Reading {
     var energyMode: EnergyMode? = nil
 }
 
-struct EnergyMode {
-    enum Mode: Int {
-        case automatic, low, high
+enum EnergyMode: Int {
+    case automatic, low, high
 
-        var title: String {
-            switch self {
-            case .automatic: return localized("自動")
-            case .low: return localized("低電力")
-            case .high: return localized("高出力")
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .automatic: return "battery.100percent"
-            case .low: return "battery.25percent"
-            case .high: return "bolt.fill"
-            }
+    var title: String {
+        switch self {
+        case .automatic: return localized("自動")
+        case .low: return localized("低電力")
+        case .high: return localized("高出力")
         }
     }
 
-    let current: Mode
-    let supportsHigh: Bool
-
     init?(settings: String) {
-        var legacyMode: Mode?
+        var legacyMode: EnergyMode?
         for line in settings.split(separator: "\n") {
             let fields = line.split(whereSeparator: \.isWhitespace)
-            guard fields.count == 2, let value = Int(fields[1]), let mode = Mode(rawValue: value) else { continue }
+            guard fields.count == 2, let value = Int(fields[1]), let mode = EnergyMode(rawValue: value) else { continue }
             if fields[0] == "powermode" {
-                current = mode
-                supportsHigh = true
+                self = mode
                 return
             }
             if fields[0] == "lowpowermode", mode != .high { legacyMode = mode }
         }
         guard let legacyMode else { return nil }
-        current = legacyMode
-        supportsHigh = false
+        self = legacyMode
     }
 }
 private func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
