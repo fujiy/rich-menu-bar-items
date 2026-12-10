@@ -84,6 +84,10 @@ private struct DisplayControls: View {
         Section(group.rawValue) {
             Toggle("この画面に表示",isOn:binding(\.visible,fallback:true))
             Toggle("下段の補助情報",isOn:binding(\.auxiliary,fallback:group == .builtin))
+            if widget == .clock {
+                let size = binding(\.clockSize,fallback:15)
+                Stepper("時刻の文字サイズ　\(size.wrappedValue) pt",value:size,in:10...20)
+            }
             if widget.isMetric {
                 Picker("メイン表示",selection:binding(\.chart,fallback:.value)) {
                     ForEach(Chart.allCases,id:\.self) { Text($0.rawValue).tag($0) }

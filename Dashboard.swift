@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import SwiftUI
 
 enum Chart: String, CaseIterable, Codable { case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ" }
@@ -30,6 +31,7 @@ struct WidgetOptions: Codable {
     var visible: Bool?
     var widthPercent: Int?
     var auxiliary: Bool?
+    var clockSize: Int?
     var chart: Chart?
 }
 
@@ -51,6 +53,7 @@ final class Preferences: ObservableObject {
         return WidgetOptions(visible: override.visible ?? legacy?.enabled.contains(w) ?? legacyEnabled.contains(w),
                              widthPercent: override.widthPercent ?? legacy?.widthPercent ?? 100,
                              auxiliary: override.auxiliary ?? (group == .builtin),
+                             clockSize: override.clockSize,
                              chart: override.chart ?? chart(w))
     }
     func layout(for key: String, group: DisplayGroup) -> DisplayLayout {
@@ -140,12 +143,20 @@ final class Strip: NSView {
     override func rightMouseDown(with event: NSEvent) { dashboard.showSettings() }
     private func text(_ string: String, _ size: CGFloat, _ rect: CGRect, _ weight: NSFont.Weight = .regular) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        style.lineBreakMode = .byTruncatingTail
-        let h = ceil(font.ascender - font.descender)
-        let box = CGRect(x:rect.minX,y:floor(rect.midY-h/2),width:rect.width,height:h+1)
-        (string as NSString).draw(in: box, withAttributes: [.font:font,.foregroundColor:NSColor.labelColor,.paragraphStyle:style])
+        let attributes: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:NSColor.labelColor]
+        let original = CTLineCreateWithAttributedString(NSAttributedString(string:string,attributes:attributes))
+        let token = CTLineCreateWithAttributedString(NSAttributedString(string:"…",attributes:attributes))
+        let line = CTLineCreateTruncatedLine(original,rect.width,.end,token) ?? original
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let ink = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
+        let backingScale = window?.backingScaleFactor ?? 1
+        func align(_ point: CGFloat) -> CGFloat { (point * backingScale).rounded() / backingScale }
+        context.saveGState()
+        context.clip(to:rect)
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x:align(rect.midX-ink.midX), y:align(rect.midY-ink.midY))
+        CTLineDraw(line,context)
+        context.restoreGState()
     }
     private func symbol(_ name: String, in rect: CGRect) {
         let pointSize = min(16, rect.height * 0.83)
@@ -169,7 +180,9 @@ final class Strip: NSView {
         guard let screen = window?.screen else { return }
         let options = dashboard.prefs.options(for:w,group:DisplayGroup(screen),screenKey:profileKey)
         let secondary = options.auxiliary == true
-        let content = bounds.insetBy(dx:1, dy:3*scale)
+        // In single-row mode the equal insets keep the content on the menu bar centerline.
+        let bottomPadding: CGFloat = secondary ? 3 * scale : 6
+        let content = CGRect(x:1,y:bottomPadding,width:bounds.width-2,height:bounds.height-6-bottomPadding)
         let gap: CGFloat = secondary ? scale : 0
         let auxiliaryHeight = secondary ? (content.height-gap)/2.6 : 0
         let lower = CGRect(x:content.minX, y:content.minY, width:content.width, height:auxiliaryHeight)
@@ -179,7 +192,7 @@ final class Strip: NSView {
         switch w {
         case .clock:
             let strings = dashboard.timeStrings()
-            text(strings.0, min(18,top.height*0.74), top, .medium)
+            text(strings.0, min(CGFloat(options.clockSize ?? 15),top.height), top, .medium)
             if secondary { text(strings.1, 11*scale, lower) }
         case .battery, .sound:
             var iconRect = top
@@ -212,7 +225,7 @@ final class Strip: NSView {
     private func pie(_ parts: [Double], in rect: CGRect) {
         let total = parts.reduce(0,+)
         let center = CGPoint(x:rect.midX,y:rect.midY)
-        let radius = min(rect.height/2,rect.width/2)
+        let radius = min(rect.height,rect.width) * 0.44
         let outline = NSBezierPath(ovalIn: CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2))
         NSColor.labelColor.withAlphaComponent(0.5).setStroke()
         outline.stroke()
