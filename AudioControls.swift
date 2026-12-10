@@ -125,11 +125,37 @@ enum AudioRouting {
 
 extension NSMenu {
     @discardableResult
-    func command(_ title: String, target: AnyObject, action: Selector, value: Any? = nil, icon: String? = nil) -> NSMenuItem {
+    func command(_ title: String, target: AnyObject, action: Selector, value: Any? = nil) -> NSMenuItem {
         let item = addItem(withTitle: title, action: action, keyEquivalent: "")
         item.target = target
         item.representedObject = value
-        if let icon { item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+        return item
+    }
+    func deviceItem(_ title: String, symbol: String, selected: Bool, target: AnyObject, action: Selector, value: Any) -> NSMenuItem {
+        let item = command(title, target: target, action: action, value: value)
+        item.setAccessibilityValue(NSNumber(value: selected))
+        let size = NSSize(width: 22, height: 22)
+        let badge = NSImage(size: size, flipped: false) { bounds in
+            let background = selected ? NSColor.systemBlue : NSColor.labelColor.withAlphaComponent(0.12)
+            background.setFill()
+            NSBezierPath(ovalIn: bounds).fill()
+            let color = selected ? NSColor.white : NSColor.labelColor
+            let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+                .applying(.init(paletteColors: [color]))
+            if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+                let scale = min(1, 15 / glyph.size.width, 15 / glyph.size.height)
+                let width = glyph.size.width * scale, height = glyph.size.height * scale
+                glyph.draw(in: NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height))
+            }
+            return true
+        }
+        let attachment = NSTextAttachment()
+        attachment.image = badge
+        attachment.bounds = NSRect(x: 0, y: -6, width: size.width, height: size.height)
+        let label = NSMutableAttributedString(attachment: attachment)
+        label.append(NSAttributedString(string: "  " + title))
+        item.attributedTitle = label
+        item.setAccessibilityLabel(title)
         return item
     }
     func detail(_ title: String) {
@@ -188,9 +214,9 @@ final class AudioControls: NSObject {
         let initialCount = menu.items.count
         for id in devices {
             guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
-            let item = menu.command(name, target: self, action: #selector(selectDevice), value: id, icon: AudioRouting.deviceSymbol(id, scope: scope))
+            let item = menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current,
+                                       target: self, action: #selector(selectDevice), value: id)
             item.tag = Int(scope)
-            item.state = id == current ? .on : .off
         }
         if menu.items.count == initialCount { menu.detail(localized("利用可能な機器なし")) }
     }

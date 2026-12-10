@@ -63,9 +63,9 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         for device in devices {
             let connected = device.isConnected()
             let title = device.nameOrAddress ?? localized("Bluetooth機器")
-            let item = menu.command(title, target: self, action: #selector(toggleConnection), value: device,
-                                    icon: Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor))
-            item.state = connected ? .on : .off
+            let symbol = Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor)
+            let item = menu.deviceItem(title, symbol: symbol, selected: connected, target: self,
+                                       action: #selector(toggleConnection), value: device)
             item.toolTip = localized(connected ? "クリックして切断" : "クリックして接続")
             if operation != nil { item.action = nil }
         }
