@@ -148,7 +148,8 @@ final class Strip: NSView {
         (string as NSString).draw(in: box, withAttributes: [.font:font,.foregroundColor:NSColor.labelColor,.paragraphStyle:style])
     }
     private func symbol(_ name: String, in rect: CGRect) {
-        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: rect.height * 0.83, weight: .medium)) else { return }
+        let pointSize = min(16, rect.height * 0.83)
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium)) else { return }
         let size = image.size
         let scale = min(rect.width/size.width, rect.height/size.height, 1)
         let dest = NSRect(x:rect.midX-size.width*scale/2,y:rect.midY-size.height*scale/2,width:size.width*scale,height:size.height*scale)
@@ -168,9 +169,12 @@ final class Strip: NSView {
         guard let screen = window?.screen else { return }
         let options = dashboard.prefs.options(for:w,group:DisplayGroup(screen),screenKey:profileKey)
         let secondary = options.auxiliary == true
-        let split = secondary ? (bounds.height / 3).rounded() : 0
-        let lower = CGRect(x:0,y:0,width:bounds.width,height:split)
-        let top = CGRect(x:0,y:split,width:bounds.width,height:bounds.height-split).insetBy(dx:1,dy:2*scale)
+        let content = bounds.insetBy(dx:1, dy:3*scale)
+        let gap: CGFloat = secondary ? scale : 0
+        let auxiliaryHeight = secondary ? (content.height-gap)/2.6 : 0
+        let lower = CGRect(x:content.minX, y:content.minY, width:content.width, height:auxiliaryHeight)
+        let top = CGRect(x:content.minX, y:lower.maxY+gap, width:content.width,
+                         height:content.height-auxiliaryHeight-gap)
         let r = dashboard.readings[w]
         switch w {
         case .clock:
