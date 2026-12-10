@@ -1,0 +1,14 @@
+Dashboard.swift
+  h_cf2709b4c84c54 176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "91127f18620ee6e55976154d13257dadb207f5ec",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
