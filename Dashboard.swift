@@ -361,10 +361,8 @@ final class Dashboard: NSObject {
             anchors.removeValue(forKey:id)
         }
         guard let button = spacer.button else { return }
-        if NSEvent.modifierFlags.contains(.command) {
-            for panel in panels.values where panel.isVisible { panel.orderOut(nil) }
-            return
-        }
+        // Let Command-drag reach the native spacer while keeping the strip visible.
+        let passMouseToSpacer = NSEvent.modifierFlags.contains(.command)
         // AppKit reports the status item's rectangle on just one display at a time.
         // Remember its trailing edge independently of item width and display origin.
         var current: Anchor?
@@ -386,6 +384,7 @@ final class Dashboard: NSObject {
             guard let key = displayKeys[id] else { continue }
             let panel = panels[id] ?? makePanel(profileKey:key)
             panels[id] = panel
+            if panel.ignoresMouseEvents != passMouseToSpacer { panel.ignoresMouseEvents = passMouseToSpacer }
             guard let anchor = anchors[id] ?? current else { continue }
             let builtInBand = screen.safeAreaInsets.top > 0
             let bar = anchors[id]?.barHeight ?? (builtInBand ? 45 : externalHeight(screen))
