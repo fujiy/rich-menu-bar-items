@@ -146,7 +146,9 @@ extension NSMenu {
             if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
                 let scale = min(1, 15 / glyph.size.width, 15 / glyph.size.height)
                 let width = glyph.size.width * scale, height = glyph.size.height * scale
-                glyph.draw(in: NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height))
+                let frame = NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+                // The visible headphones glyph sits slightly low and left in its image frame.
+                glyph.draw(in: symbol == "headphones" ? frame.offsetBy(dx: 0.5, dy: 0.5) : frame)
             }
             return true
         }
