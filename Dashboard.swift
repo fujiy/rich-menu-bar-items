@@ -158,18 +158,40 @@ final class Strip: NSView {
         CTLineDraw(line,context)
         context.restoreGState()
     }
-    private func symbol(_ name: String, in rect: CGRect) {
+    private func tintedSymbol(_ image: NSImage) -> NSImage {
+        let tinted = image.copy() as! NSImage
+        tinted.lockFocus()
+        NSColor.labelColor.setFill()
+        NSRect(origin:.zero,size:image.size).fill(using:.sourceAtop)
+        tinted.unlockFocus()
+        return tinted
+    }
+    private func symbol(_ name: String, in rect: CGRect, overlay: String? = nil) {
         let pointSize = min(16, rect.height * 0.83)
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium)) else { return }
         let size = image.size
         let scale = min(rect.width/size.width, rect.height/size.height, 1)
         let dest = NSRect(x:rect.midX-size.width*scale/2,y:rect.midY-size.height*scale/2,width:size.width*scale,height:size.height*scale)
-        let tinted = image.copy() as! NSImage
-        tinted.lockFocus()
-        NSColor.labelColor.setFill()
-        NSRect(origin:.zero,size:size).fill(using:.sourceAtop)
-        tinted.unlockFocus()
-        tinted.draw(in:dest)
+        let tinted = tintedSymbol(image)
+        guard let overlay,
+              let badge = NSImage(systemSymbolName: overlay, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: pointSize * scale * 0.78, weight: .bold)),
+              let context = NSGraphicsContext.current?.cgContext else {
+            tinted.draw(in: dest)
+            return
+        }
+
+        let badgeRect = CGRect(x: dest.midX - badge.size.width / 2, y: dest.midY - badge.size.height / 2,
+                               width: badge.size.width, height: badge.size.height)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        tinted.draw(in: dest)
+        // Cut a transparent keyline so the mark stays legible across the charge fill.
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+            badge.draw(in: badgeRect.offsetBy(dx: CGFloat(dx), dy: CGFloat(dy)),
+                       from: .zero, operation: .destinationOut, fraction: 1)
+        }
+        tintedSymbol(badge).draw(in: badgeRect)
+        context.endTransparencyLayer()
     }
     override func draw(_ dirtyRect: NSRect) {
         let scale = min(1,bounds.height/40)
@@ -195,12 +217,7 @@ final class Strip: NSView {
             text(strings.0, min(CGFloat(options.clockSize ?? 15),top.height), top, .medium)
             if secondary { text(strings.1, 11*scale, lower) }
         case .battery, .sound:
-            var iconRect = top
-            if let accessory = r?.accessorySymbol {
-                iconRect.size.width -= 11
-                symbol(accessory, in: CGRect(x: iconRect.maxX, y: top.midY-5, width: 9, height: 10))
-            }
-            symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: iconRect)
+            symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: top, overlay: r?.accessorySymbol)
             guard secondary else { return }
             if w == .sound, let v = r?.level {
                 let track = CGRect(x:lower.midX-13,y:lower.midY-2,width:26,height:4)

@@ -163,7 +163,7 @@ final class Sampler {
             let ac = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             let charging = d[kIOPSIsChargingKey] as? Bool == true
             let step = Int((fraction*4).rounded())*25
-            return Reading(value: percent(fraction), detail: charging ? localized("充電中") : ac ? localized("電源接続・充電停止中") : localized("バッテリー駆動"), level: fraction, symbol: charging ? "battery.100percent.bolt" : "battery.\(step)percent", accessorySymbol: ac && !charging ? "powerplug.fill" : nil)
+            return Reading(value: percent(fraction), detail: charging ? localized("充電中") : ac ? localized("電源接続・充電停止中") : localized("バッテリー駆動"), level: fraction, symbol: "battery.\(step)percent", accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil)
         }
         return nil
     }
