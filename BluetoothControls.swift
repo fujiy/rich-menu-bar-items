@@ -21,11 +21,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         self.defaults = defaults
         enabled = defaults.bool(forKey: "bluetoothControlsEnabled")
         super.init()
-        // A reset privacy decision must be requested again from Settings.
-        if enabled {
-            if CBManager.authorization == .notDetermined { setEnabled(false) }
-            else { startManager() }
-        }
+        if enabled { startManager() }
     }
 
     func setEnabled(_ value: Bool) {
