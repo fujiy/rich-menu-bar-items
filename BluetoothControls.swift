@@ -49,6 +49,9 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     private var manager: CBCentralManager?
     @Published private var operation: Operation?
     private var changingPower = false
+    private var readingPower = false
+    private var powerState: Int32?
+    private weak var powerSwitch: NSButton?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -92,7 +95,8 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     }
 
     func addPowerSwitch(to menu: NSMenu) {
-        guard let power = Self.powerAPI?.read(), power == 0 || power == 1 else { return }
+        refreshPower()
+        guard let power = powerState, power == 0 || power == 1 else { return }
         let title = NSTextField(labelWithString: "Bluetooth")
         title.font = .boldSystemFont(ofSize: 13)
         let toggle = BluetoothPowerSwitch()
@@ -105,6 +109,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         toggle.isEnabled = !changingPower && operation == nil
         toggle.setContentHuggingPriority(.required, for: .horizontal)
         toggle.setAccessibilityLabel("Bluetooth")
+        powerSwitch = toggle
 
         let row = NSStackView(views: [title, toggle])
         row.frame = NSRect(x: 0, y: 0, width: 286, height: 34)
@@ -119,6 +124,24 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         menu.addItem(item)
     }
 
+    private func refreshPower() {
+        guard let api = Self.powerAPI, !changingPower, !readingPower else { return }
+        readingPower = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let power = api.read()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.readingPower = false
+                guard !self.changingPower else { return }
+                self.powerState = power
+                if power == 0 || power == 1 {
+                    self.powerSwitch?.state = power == 1 ? .on : .off
+                    self.powerSwitch?.needsDisplay = true
+                }
+            }
+        }
+    }
+
     @objc private func setPower(_ sender: NSButton) {
         guard let api = Self.powerAPI, !changingPower, operation == nil else { return }
         let power: Int32 = sender.state == .on ? 1 : 0
@@ -126,9 +149,13 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         sender.enclosingMenuItem?.menu?.cancelTracking()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             api.write(power)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.changingPower = false
-                if api.read() != power { NSSound.beep() }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1) { [weak self] in
+                let actual = api.read()
+                DispatchQueue.main.async { [weak self] in
+                    self?.powerState = actual
+                    self?.changingPower = false
+                    if actual != power { NSSound.beep() }
+                }
             }
         }
     }

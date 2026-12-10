@@ -11,16 +11,12 @@
 "%d 秒" = "%d sec";
 "%d 分" = "%d min";
 "メニューバー" = "Menu bar";
-"高さ" = "Height";
-"メニューバー全高" = "Full menu bar height";
-"45 物理ピクセル" = "45 physical pixels";
+"アイコン間の余白　%d pt" = "Icon spacing  %d pt";
 "内蔵ディスプレイ" = "Built-in display";
 "外部ディスプレイ" = "External displays";
-"この画面に表示" = "Show on this display";
 "下段の補助情報" = "Show secondary row";
 "時刻の文字サイズ　%d pt" = "Time font size  %d pt";
 "メイン表示" = "Primary display style";
-"横幅　%d%%" = "Width  %d%%";
 "数値" = "Value";
 "内訳円グラフ" = "Pie chart";
 "履歴グラフ" = "History graph";

@@ -4,17 +4,8 @@ import SwiftUI
 
 enum Chart: String, CaseIterable, Codable { case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ" }
 
-extension NSScreen {
-    var profileKey: String {
-        let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber
-        let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value).takeRetainedValue()
-        return CFUUIDCreateString(nil, uuid) as String
-    }
-}
-
-struct DisplayLayout: Codable, Equatable {
+private struct LegacyDisplayLayout: Decodable {
     var enabled: Set<Widget>
-    var widthPercent = 100
 }
 
 enum DisplayGroup: String, CaseIterable, Codable {
@@ -28,41 +19,30 @@ enum DisplayGroup: String, CaseIterable, Codable {
 }
 
 struct WidgetOptions: Codable {
-    var visible: Bool?
-    var widthPercent: Int?
     var auxiliary: Bool?
     var clockSize: Int?
     var chart: Chart?
 }
 
 final class Preferences: ObservableObject {
+    static let iconSpacingRange = 0...20
     @Published var enabled: Set<Widget> { didSet { save() } }
     @Published var charts: [String:String] { didSet { save() } }
     @Published var seconds: Bool { didSet { save() } }
     @Published var utc: Bool { didSet { save() } }
     @Published var interval: Int { didSet { save() } }
     @Published var minutes: Int { didSet { save() } }
-    @Published var fullHeight: Bool { didSet { save() } }
-    @Published var layouts: [String:DisplayLayout] { didSet { save() } }
-    private var legacyEnabled: Set<Widget>
+    @Published var iconSpacing: Int { didSet { save() } }
     @Published var options: [String:[String:WidgetOptions]] { didSet { save() } }
 
-    func options(for w: Widget, group: DisplayGroup, screenKey: String?) -> WidgetOptions {
+    func options(for w: Widget, group: DisplayGroup) -> WidgetOptions {
         let override = options[group.rawValue]?[w.rawValue] ?? WidgetOptions()
-        let legacy = screenKey.flatMap { layouts[$0] }
-        return WidgetOptions(visible: override.visible ?? legacy?.enabled.contains(w) ?? legacyEnabled.contains(w),
-                             widthPercent: override.widthPercent ?? legacy?.widthPercent ?? 100,
-                             auxiliary: override.auxiliary ?? (group == .builtin),
+        return WidgetOptions(auxiliary: override.auxiliary ?? (group == .builtin),
                              clockSize: override.clockSize,
                              chart: override.chart ?? chart(w))
     }
-    func layout(for key: String, group: DisplayGroup) -> DisplayLayout {
-        let widgets = enabled.filter { options(for:$0,group:group,screenKey:key).visible == true }
-        return DisplayLayout(enabled:widgets)
-    }
-    func width(of widget: Widget, group: DisplayGroup, key: String) -> CGFloat {
-        let percent = options(for:widget,group:group,screenKey:key).widthPercent ?? 100
-        return (widget.width * CGFloat(percent) / 100).rounded()
+    func slotWidth(for widget: Widget) -> CGFloat {
+        widget.width + CGFloat(iconSpacing)
     }
     // Index identifies a physical status item. Its assigned widget can move independently.
     @Published var assignments: [Widget] { didSet { save() } }
@@ -82,17 +62,15 @@ final class Preferences: ObservableObject {
         let mapping = (saved["assignments"] as? [String] ?? []).compactMap(Widget.init(rawValue:))
         let initialMapping = mapping.count == Widget.allCases.count && Set(mapping) == Set(Widget.allCases) ? mapping : Widget.allCases
         assignments = initialMapping
-        let initialLayouts = (saved["layouts"] as? Data).flatMap { try? PropertyListDecoder().decode([String:DisplayLayout].self, from:$0) } ?? [:]
-        layouts = initialLayouts
         let original = (saved["enabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? Set(Widget.allCases)
-        var master = original
-        legacyEnabled = (saved["legacyEnabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? original
         if saved["legacyEnabled"] == nil {
-            master = initialLayouts.values.reduce(original) { $0.union($1.enabled) }
-            // A formerly disabled widget can be turned on with just its sidebar switch.
-            legacyEnabled.formUnion(Set(Widget.allCases).subtracting(master))
+            let layouts = (saved["layouts"] as? Data).flatMap {
+                try? PropertyListDecoder().decode([String:LegacyDisplayLayout].self, from: $0)
+            } ?? [:]
+            enabled = layouts.values.reduce(original) { $0.union($1.enabled) }
+        } else {
+            enabled = original
         }
-        enabled = master
         options = (saved["options"] as? Data).flatMap { try? PropertyListDecoder().decode([String:[String:WidgetOptions]].self,from:$0) } ?? [:]
         let order = (defaults.stringArray(forKey:"sidebarOrder") ?? []).compactMap(Widget.init(rawValue:))
         orderedWidgets = order.count == Widget.allCases.count && Set(order) == Set(Widget.allCases) ? order : initialMapping
@@ -101,11 +79,11 @@ final class Preferences: ObservableObject {
         utc = saved["utc"] as? Bool ?? false
         interval = max(1, min(10,saved["interval"] as? Int ?? 2))
         minutes = max(1, min(10,saved["minutes"] as? Int ?? 1))
-        fullHeight = saved["fullHeight"] as? Bool ?? true
+        iconSpacing = max(Self.iconSpacingRange.lowerBound, min(Self.iconSpacingRange.upperBound, saved["iconSpacing"] as? Int ?? 0))
     }
     func chart(_ w: Widget) -> Chart { charts[w.rawValue].flatMap(Chart.init(rawValue:)) ?? .value }
     private func save() {
-        defaults.set(["legacyEnabled":legacyEnabled.map(\.rawValue),"options":(try? PropertyListEncoder().encode(options)) ?? Data(),"assignments":assignments.map(\.rawValue), "layouts": (try? PropertyListEncoder().encode(layouts)) ?? Data(), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"fullHeight":fullHeight], forKey: "widgetPreferences")
+        defaults.set(["options":(try? PropertyListEncoder().encode(options)) ?? Data(),"assignments":assignments.map(\.rawValue), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"iconSpacing":iconSpacing], forKey: "widgetPreferences")
         changed?()
     }
 }
@@ -117,11 +95,9 @@ private struct SamplePoint {
 
 final class Strip: NSView {
     unowned let dashboard: Dashboard
-    let profileKey: String
     var widget: Widget?
-    init(_ dashboard: Dashboard, profileKey: String) {
+    init(_ dashboard: Dashboard) {
         self.dashboard = dashboard
-        self.profileKey = profileKey
         super.init(frame: .zero)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -227,11 +203,12 @@ final class Strip: NSView {
             return
         }
         guard let screen = window?.screen else { return }
-        let options = dashboard.prefs.options(for:w,group:DisplayGroup(screen),screenKey:profileKey)
+        let options = dashboard.prefs.options(for:w,group:DisplayGroup(screen))
         let secondary = options.auxiliary == true
         // In single-row mode the equal insets keep the content on the menu bar centerline.
         let bottomPadding: CGFloat = secondary ? 3 * scale : 6
-        let content = CGRect(x:1,y:bottomPadding,width:bounds.width-2,height:bounds.height-6-bottomPadding)
+        let contentWidth = min(w.width, bounds.width)
+        let content = CGRect(x:bounds.midX-contentWidth/2+1,y:bottomPadding,width:contentWidth-2,height:bounds.height-6-bottomPadding)
         let gap: CGFloat = secondary ? scale : 0
         let auxiliaryHeight = secondary ? (content.height-gap)/2.6 : 0
         let lower = CGRect(x:content.minX, y:content.minY, width:content.width, height:auxiliaryHeight)
@@ -333,7 +310,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var panels: [PanelKey:TopPanel] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
     private var items: [Int:NSStatusItem] = [:]
-    private var requestedWidths: [Int:CGFloat] = [:]
     private var slotOrder: [Int] = []
     private var fallback: NSStatusItem?
     private var dragTimer: Timer?
@@ -341,8 +317,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var mouseWasDown = false
     private var settings: NSWindow?
     private var alignAfterVisibilityChange = false
-    private var groups: [String:DisplayGroup] = [:]
-    private var displayKeys: [CGDirectDisplayID:String] = [:]
 
     init(defaults: UserDefaults = UserDefaults(suiteName:"local.dynamicsea.widgets")!) {
         prefs = Preferences(defaults)
@@ -356,13 +330,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
         RunLoop.main.add(timer,forMode:.common)
     }
     @objc private func configure() {
-        displayKeys = Dictionary(uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
-            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return nil }
-            return (id,screen.profileKey)
-        })
-        groups = Dictionary(uniqueKeysWithValues:NSScreen.screens.map { ($0.profileKey,DisplayGroup($0)) })
         let oldSelected = selected
-        selected = groups.reduce(into:Set<Widget>()) { $0.formUnion(prefs.layout(for:$1.key,group:$1.value).enabled) }
+        selected = prefs.enabled
         if (!items.isEmpty || fallback != nil) && oldSelected != selected { alignAfterVisibilityChange = true }
         history = history.filter { selected.contains($0.key) }
         readings = readings.filter { selected.contains($0.key) }
@@ -372,9 +341,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 if let item = items.removeValue(forKey:slot) { NSStatusBar.system.removeStatusItem(item) }
                 continue
             }
-            let width = groups.compactMap { key, group in
-                prefs.layout(for:key,group:group).enabled.contains(widget) ? prefs.width(of:widget,group:group,key:key) : nil
-            }.max() ?? widget.width
             let item: NSStatusItem
             if let existing = items[slot] {
                 item = existing
@@ -382,11 +348,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 let name = "DynamicSeaSlot\(slot)"
                 // A default for new installations. User moves are saved by AppKit.
                 UserDefaults.standard.register(defaults:["NSStatusItem Preferred Position " + name:180 + (Widget.allCases.count-slot)*5])
-                item = NSStatusBar.system.statusItem(withLength:width)
+                item = NSStatusBar.system.statusItem(withLength:prefs.slotWidth(for: widget))
                 item.autosaveName = name
                 items[slot] = item
             }
-            requestedWidths[slot] = width
             item.button?.setAccessibilityLabel(localized(widget.rawValue))
             if item.menu?.title != localized(widget.rawValue) {
                 let nativeMenu = menu(for:widget)
@@ -433,7 +398,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private func redraw() {
         for panel in panels.values { panel.contentView?.needsDisplay = true }
     }
-    private func makePanel(profileKey: String) -> TopPanel {
+    private func makePanel() -> TopPanel {
         let panel = TopPanel(contentRect:.zero,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
         panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue+1)
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary]
@@ -443,7 +408,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         panel.backgroundColor = NSColor(white: 0, alpha: 1.0 / 255)
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        let strip = Strip(self,profileKey:profileKey)
+        let strip = Strip(self)
         panel.contentView = strip
         strip.toolTip = localized("クリックで詳細、右クリックで設定")
         return panel
@@ -500,6 +465,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         var coordinates: [CGDirectDisplayID:[(slot:Int,x:CGFloat)]] = [:]
         for (slot,item) in items {
             let widget = prefs.assignments[slot]
+            let width = prefs.slotWidth(for: widget)
             var current: Anchor?
             if let button = item.button, let host = button.window {
                 let rect = host.convertToScreen(button.convert(button.bounds,to:nil))
@@ -508,12 +474,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
                     // AppKit adds margins outside the button. Count them towards the
                     // widget width and center the overlay inside the full native slot.
                     let margin = max(0, host.frame.width - rect.width)
-                    if let width = requestedWidths[slot] {
-                        let length = max(1, width - margin)
-                        if abs(length - item.length) >= 1 {
-                            item.length = length
-                            continue
-                        }
+                    let length = max(1, width - margin)
+                    if abs(length - item.length) >= 1 {
+                        item.length = length
+                        continue
                     }
                     let key = PanelKey(screen:id,slot:slot)
                     let height = screen.safeAreaInsets.top > 0 ? CGFloat(45) : externalHeight(screen)
@@ -528,14 +492,13 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 }
             }
             for screen in screens {
-                guard let id = screen.deviceDescription[number] as? CGDirectDisplayID, let profile = displayKeys[id] else { continue }
+                guard let id = screen.deviceDescription[number] as? CGDirectDisplayID else { continue }
                 let key = PanelKey(screen:id,slot:slot)
-                guard let group = groups[profile] else { continue }
-                guard prefs.options(for:widget,group:group,screenKey:profile).visible == true, let anchor = anchors[key] ?? current else {
+                guard let anchor = anchors[key] ?? current else {
                     panels[key]?.orderOut(nil)
                     continue
                 }
-                let panel = panels[key] ?? makePanel(profileKey:profile)
+                let panel = panels[key] ?? makePanel()
                 panels[key] = panel
                 let strip = panel.contentView as! Strip
                 let opacity: CGFloat = activeDisplay == nil || activeDisplay == id ? 1 : 0.65
@@ -547,10 +510,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 }
                 if panel.ignoresMouseEvents != command { panel.ignoresMouseEvents = command }
                 if panel === dragStart?.panel { continue }
-                let bar = anchors[key]?.barHeight ?? (screen.safeAreaInsets.top > 0 ? 45 : externalHeight(screen))
-                let height = prefs.fullHeight ? bar : min(bar,45/screen.backingScaleFactor)
-                let width = prefs.width(of:widget,group:group,key:profile)
-                let frame = NSRect(x:screen.frame.maxX-anchor.centerInset-width/2, y:screen.frame.maxY-(bar+height)/2,width:width,height:height)
+                let height = anchors[key]?.barHeight ?? (screen.safeAreaInsets.top > 0 ? 45 : externalHeight(screen))
+                let frame = NSRect(x:screen.frame.maxX-anchor.centerInset-width/2, y:screen.frame.maxY-height,width:width,height:height)
                 let horizontalAreas = [screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap { $0 }
                 let areas = horizontalAreas.isEmpty ? [screen.frame] : horizontalAreas
                 guard areas.contains(where:{ frame.minX >= $0.minX && frame.maxX <= $0.maxX }) else {

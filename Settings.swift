@@ -5,7 +5,6 @@ struct SettingsView: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var bluetooth: BluetoothControls
     @State private var selection = "共通設定"
-    @State private var screens = NSScreen.screens
 
     var body: some View {
         HStack(spacing: 0) {
@@ -53,8 +52,7 @@ struct SettingsView: View {
                             }
                         }
                         ForEach(DisplayGroup.allCases,id:\.self) { group in
-                            DisplayControls(prefs:prefs,widget:w,group:group,
-                                screenKey:screens.first(where:{ DisplayGroup($0) == group })?.profileKey)
+                            DisplayControls(prefs:prefs,widget:w,group:group)
                         }
                     } else {
                         Section(localized("システム状況")) {
@@ -66,16 +64,13 @@ struct SettingsView: View {
                             }
                         }
                         Section(localized("メニューバー")) {
-                            Picker(localized("高さ"),selection:$prefs.fullHeight) {
-                                Text(localized("メニューバー全高")).tag(true)
-                                Text(localized("45 物理ピクセル")).tag(false)
-                            }
+                            Stepper(localized("アイコン間の余白　%d pt", prefs.iconSpacing),
+                                    value: $prefs.iconSpacing, in: Preferences.iconSpacingRange)
                         }
                     }
                 }.formStyle(.grouped)
             }
         }.frame(width:700,height:535)
-        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didChangeScreenParametersNotification)) { _ in screens = NSScreen.screens }
     }
 }
 
@@ -83,11 +78,10 @@ private struct DisplayControls: View {
     @ObservedObject var prefs: Preferences
     let widget: Widget
     let group: DisplayGroup
-    let screenKey: String?
 
     private func binding<T>(_ key: WritableKeyPath<WidgetOptions,T?>, fallback: T) -> Binding<T> {
         Binding(get: {
-            prefs.options(for:widget,group:group,screenKey:screenKey)[keyPath:key] ?? fallback
+            prefs.options(for:widget,group:group)[keyPath:key] ?? fallback
         }, set: { newValue in
             var value = prefs.options[group.rawValue]?[widget.rawValue] ?? WidgetOptions()
             value[keyPath:key] = newValue
@@ -95,9 +89,7 @@ private struct DisplayControls: View {
         })
     }
     var body: some View {
-        let width = binding(\.widthPercent,fallback:100)
         Section(localized(group.rawValue)) {
-            Toggle(localized("この画面に表示"),isOn:binding(\.visible,fallback:true))
             Toggle(localized("下段の補助情報"),isOn:binding(\.auxiliary,fallback:group == .builtin))
             if widget == .clock {
                 let size = binding(\.clockSize,fallback:15)
@@ -108,7 +100,6 @@ private struct DisplayControls: View {
                     ForEach(Chart.allCases,id:\.self) { Text(localized($0.rawValue)).tag($0) }
                 }
             }
-            Stepper(localized("横幅　%d%%",width.wrappedValue),value:width,in:85...150,step:5)
         }
     }
 }
