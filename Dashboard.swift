@@ -276,7 +276,9 @@ final class Dashboard: NSObject {
         panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue+1)
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary]
         panel.isOpaque = false
-        panel.backgroundColor = .clear
+        // WindowServer passes clicks through pixels with zero alpha. Keep the
+        // whole widget strip interactive with one 8-bit step of coverage.
+        panel.backgroundColor = NSColor(white: 0, alpha: 1.0 / 255)
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         let strip = Strip(self)
