@@ -1,0 +1,24 @@
+Dashboard.swift
+  h_cf2709b4c84c54 271
+Localization.swift
+  h_cf2709b4c84c54 4
+Makefile
+  h_cf2709b4c84c54 4,6,11
+Metrics.swift
+  h_cf2709b4c84c54 137
+"Rich Menu Bar Items.app/Contents/_CodeSignature/CodeResources"
+  h_cf2709b4c84c54 11,20,32,41
+main.swift
+  h_cf2709b4c84c54 6-8,10,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4276f3adcbff6455be5d9931ca3b318254c18a29",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
