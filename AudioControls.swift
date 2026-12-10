@@ -166,61 +166,54 @@ extension NSMenu {
     }
 }
 
-private final class VolumeSliderCell: NSSliderCell {
-    override func drawBar(inside rect: NSRect, flipped: Bool) {
-        let track = NSRect(x: rect.minX, y: rect.midY - 10, width: rect.width, height: 20)
-        let outline = NSBezierPath(roundedRect: track, xRadius: 10, yRadius: 10)
-        NSColor.labelColor.withAlphaComponent(isEnabled ? 0.12 : 0.06).setFill()
-        outline.fill()
-        guard isEnabled, doubleValue > minValue else { return }
-
-        let rightToLeft = controlView?.userInterfaceLayoutDirection == .rightToLeft
-        let start = rightToLeft ? track.maxX : track.minX
-        let end = doubleValue == maxValue
-            ? (rightToLeft ? track.minX : track.maxX)
-            : knobRect(flipped: flipped).midX
-
-        NSGraphicsContext.saveGraphicsState()
-        outline.addClip()
-        NSColor.labelColor.withAlphaComponent(0.28).setFill()
-        NSBezierPath.fill(NSRect(x: min(start, end), y: track.minY,
-                                 width: abs(end - start), height: track.height))
-        NSGraphicsContext.restoreGraphicsState()
-    }
-}
-
 private final class VolumeMenuView: NSStackView {
+    private static let speakerConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
     private let device: AudioRouting.ID
     private let mute = NSButton()
     private let slider = NSSlider()
 
     init(volume: AudioRouting.Volume) {
         device = volume.device
-        super.init(frame: NSRect(x: 0, y: 0, width: 264, height: 40))
-        edgeInsets = NSEdgeInsets(top: 3, left: 12, bottom: 3, right: 14)
+        super.init(frame: NSRect(x: 0, y: 0, width: 286, height: 59))
+        orientation = .vertical
+        alignment = .leading
+        edgeInsets = NSEdgeInsets(top: 4, left: 14, bottom: 4, right: 14)
         autoresizingMask = [.width]
-        spacing = 8
-        alignment = .centerY
+        spacing = 4
+
+        let title = NSTextField(labelWithString: localized("サウンド"))
+        title.font = .boldSystemFont(ofSize: 14)
 
         mute.setButtonType(.pushOnPushOff)
         mute.imagePosition = .imageOnly
         mute.isBordered = false
+        mute.contentTintColor = .secondaryLabelColor
         mute.target = self
         mute.action = #selector(toggleMute)
         mute.setAccessibilityLabel(localized("ミュート"))
-        mute.widthAnchor.constraint(equalToConstant: 26).isActive = true
+        mute.widthAnchor.constraint(equalToConstant: 22).isActive = true
 
-        slider.cell = VolumeSliderCell()
         slider.minValue = 0
         slider.maxValue = 1
-        slider.controlSize = .large
         slider.isContinuous = true
         slider.target = self
         slider.action = #selector(changeVolume)
         slider.setAccessibilityLabel(localized("音量"))
         slider.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        addArrangedSubview(mute)
-        addArrangedSubview(slider)
+
+        let maxVolume = NSImageView()
+        maxVolume.image = NSImage(systemSymbolName: "speaker.wave.3.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(Self.speakerConfiguration)
+        maxVolume.contentTintColor = .secondaryLabelColor
+        maxVolume.setAccessibilityElement(false)
+        maxVolume.widthAnchor.constraint(equalToConstant: 23).isActive = true
+
+        let controls = NSStackView(views: [mute, slider, maxVolume])
+        controls.alignment = .centerY
+        controls.spacing = 6
+        addArrangedSubview(title)
+        addArrangedSubview(controls)
+        controls.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -edgeInsets.right).isActive = true
         update(volume)
     }
 
@@ -228,14 +221,9 @@ private final class VolumeMenuView: NSStackView {
 
     private func update(_ volume: AudioRouting.Volume) {
         let level = volume.muted ? 0 : Double(volume.level ?? 0)
-        let symbol = switch level {
-        case 0: "speaker.slash.fill"
-        case ..<0.34: "speaker.wave.1.fill"
-        case ..<0.67: "speaker.wave.2.fill"
-        default: "speaker.wave.3.fill"
-        }
-        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
-        mute.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        let symbol = volume.muted ? "speaker.slash.fill" : "speaker.fill"
+        mute.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(Self.speakerConfiguration)
         mute.state = volume.muted ? .on : .off
         mute.isEnabled = volume.canMute
         slider.doubleValue = level
@@ -262,11 +250,11 @@ final class AudioControls: NSObject {
         menu.showsStateColumn = false
         let output = AudioRouting.current(AudioRouting.output)
         let volume = AudioRouting.Volume(output)
-        menu.addItem(.sectionHeader(title: localized("サウンド")))
         let control = NSMenuItem()
         control.view = VolumeMenuView(volume: volume)
         menu.addItem(control)
         if !volume.canSet { menu.detail(localized("出力機器側で音量調整")) }
+        menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: localized("出力先")))
         addDevices(to: menu, scope: AudioRouting.output)
         menu.addItem(.separator())
