@@ -3,6 +3,22 @@ import SwiftUI
 
 enum Chart: String, CaseIterable { case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ" }
 
+private extension NSScreen {
+    var profileKey: String {
+        let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber
+        let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value).takeRetainedValue()
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+}
+
+struct DisplayLayout: Codable, Equatable {
+    var enabled: Set<Widget>
+    var widthPercent = 100
+    var widgets: [Widget] { Widget.allCases.filter(enabled.contains) }
+    func width(of widget: Widget) -> CGFloat { (widget.width * CGFloat(widthPercent) / 100).rounded() }
+    var width: CGFloat { max(24, widgets.reduce(0) { $0 + width(of:$1) }) }
+}
+
 final class Preferences: ObservableObject {
     @Published var enabled: Set<Widget> { didSet { save() } }
     @Published var charts: [String:String] { didSet { save() } }
@@ -11,11 +27,14 @@ final class Preferences: ObservableObject {
     @Published var interval: Int { didSet { save() } }
     @Published var minutes: Int { didSet { save() } }
     @Published var fullHeight: Bool { didSet { save() } }
+    @Published var layouts: [String:DisplayLayout] { didSet { save() } }
+    func layout(for key: String) -> DisplayLayout { layouts[key] ?? DisplayLayout(enabled: enabled) }
     var changed: (() -> Void)?
     private let defaults: UserDefaults
     init(_ defaults: UserDefaults) {
         self.defaults = defaults
         let saved = defaults.dictionary(forKey: "widgetPreferences") ?? [:]
+        layouts = (saved["layouts"] as? Data).flatMap { try? PropertyListDecoder().decode([String:DisplayLayout].self, from:$0) } ?? [:]
         enabled = (saved["enabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? Set(Widget.allCases)
         charts = saved["charts"] as? [String:String] ?? [:]
         seconds = saved["seconds"] as? Bool ?? false
@@ -26,48 +45,81 @@ final class Preferences: ObservableObject {
     }
     func chart(_ w: Widget) -> Chart { charts[w.rawValue].flatMap(Chart.init(rawValue:)) ?? .value }
     private func save() {
-        defaults.set(["enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"fullHeight":fullHeight], forKey: "widgetPreferences")
+        defaults.set(["layouts": (try? PropertyListEncoder().encode(layouts)) ?? Data(), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"fullHeight":fullHeight], forKey: "widgetPreferences")
         changed?()
     }
 }
 
 struct SettingsView: View {
     @ObservedObject var prefs: Preferences
+    @State private var screenKey = ""
+    @State private var screens = NSScreen.screens
+    private var layout: DisplayLayout { prefs.layout(for:screenKey) }
     var body: some View {
         Form {
+            Section("ディスプレイ") {
+                Picker("設定対象", selection:$screenKey) {
+                    Text("共通設定").tag("")
+                    ForEach(screens, id: \.profileKey) { screen in
+                        Text(screen.localizedName).tag(screen.profileKey)
+                    }
+                }
+                if !screenKey.isEmpty {
+                    Stepper("項目の横幅　\(layout.widthPercent)%（合計 \(Int(layout.width)) pt）", value: Binding(
+                        get: { layout.widthPercent },
+                        set: { var edited = layout; edited.widthPercent = $0; prefs.layouts[screenKey] = edited }
+                    ), in: 85...150, step: 5)
+                    if prefs.layouts[screenKey] != nil {
+                        Button("項目と横幅を共通設定に戻す") { prefs.layouts.removeValue(forKey:screenKey) }
+                    }
+                }
+            }
             Section("標準項目") {
                 ForEach(Widget.allCases.filter { !$0.isMetric }) { w in enabledToggle(w) }
-                Toggle("秒を表示", isOn: $prefs.seconds)
-                Toggle("時計をUTCで表示", isOn: $prefs.utc)
+                if screenKey.isEmpty {
+                    Toggle("秒を表示", isOn: $prefs.seconds)
+                    Toggle("時計をUTCで表示", isOn: $prefs.utc)
+                }
             }
             Section("システム状況") {
                 ForEach(Widget.allCases.filter(\.isMetric)) { w in
                     HStack {
                         enabledToggle(w)
                         Spacer()
-                        Picker(w.rawValue + "の表示形式", selection: Binding(get: { prefs.chart(w) }, set: { prefs.charts[w.rawValue] = $0.rawValue })) {
-                            ForEach(Chart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }.labelsHidden().frame(width: 146).disabled(!prefs.enabled.contains(w))
+                        if screenKey.isEmpty {
+                            Picker(w.rawValue + "の表示形式", selection: Binding(get: { prefs.chart(w) }, set: { prefs.charts[w.rawValue] = $0.rawValue })) {
+                                ForEach(Chart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }.labelsHidden().frame(width: 146).disabled(!prefs.enabled.contains(w))
+                        }
                     }
                 }
-                Picker("更新間隔", selection: $prefs.interval) {
-                    ForEach([1,2,5,10], id: \.self) { Text("\($0) 秒").tag($0) }
-                }
-                Picker("履歴の長さ", selection: $prefs.minutes) {
-                    ForEach([1,5,10], id: \.self) { Text("\($0) 分").tag($0) }
-                }
-            }
-            Section("表示") {
-                Picker("高さ", selection: $prefs.fullHeight) {
-                    Text("45 pt（メニューバー全高）").tag(true)
-                    Text("45 物理ピクセル").tag(false)
+                if screenKey.isEmpty {
+                    Picker("更新間隔", selection: $prefs.interval) {
+                        ForEach([1,2,5,10], id: \.self) { Text("\($0) 秒").tag($0) }
+                    }
+                    Picker("履歴の長さ", selection: $prefs.minutes) {
+                        ForEach([1,5,10], id: \.self) { Text("\($0) 分").tag($0) }
+                    }
                 }
             }
+            if screenKey.isEmpty {
+                Section("表示") {
+                    Picker("高さ", selection: $prefs.fullHeight) {
+                        Text("45 pt（メニューバー全高）").tag(true)
+                        Text("45 物理ピクセル").tag(false)
+                    }
+                }
+            }
+        }.onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = NSScreen.screens
+            if !screens.contains(where:{ $0.profileKey == screenKey }) { screenKey = "" }
         }.formStyle(.grouped).frame(width: 440, height: 595)
     }
     private func enabledToggle(_ w: Widget) -> some View {
-        Toggle(w.rawValue, isOn: Binding(get: { prefs.enabled.contains(w) }, set: {
-            if $0 { prefs.enabled.insert(w) } else { prefs.enabled.remove(w) }
+        Toggle(w.rawValue, isOn: Binding(get: { layout.enabled.contains(w) }, set: { on in
+            var edited = layout
+            if on { edited.enabled.insert(w) } else { edited.enabled.remove(w) }
+            if screenKey.isEmpty { prefs.enabled = edited.enabled } else { prefs.layouts[screenKey] = edited }
         }))
     }
 }
@@ -79,18 +131,24 @@ private struct SamplePoint {
 
 final class Strip: NSView {
     unowned let dashboard: Dashboard
-    init(_ dashboard: Dashboard) { self.dashboard = dashboard; super.init(frame: .zero) }
+    let profileKey: String
+    var layout: DisplayLayout { dashboard.prefs.layout(for:profileKey) }
+    init(_ dashboard: Dashboard, profileKey: String) {
+        self.dashboard = dashboard
+        self.profileKey = profileKey
+        super.init(frame: .zero)
+    }
     required init?(coder: NSCoder) { fatalError() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         let x = convert(event.locationInWindow, from: nil).x
         var left: CGFloat = 0
-        for w in dashboard.visibleWidgets {
-            if x < left + w.width {
+        for w in layout.widgets {
+            if x < left + layout.width(of:w) {
                 dashboard.menu(for: w).popUp(positioning: nil, at: NSPoint(x: left,y: -1), in: self)
                 return
             }
-            left += w.width
+            left += layout.width(of:w)
         }
         dashboard.showSettings()
     }
@@ -119,11 +177,11 @@ final class Strip: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let scale = min(1,bounds.height/40)
         var x: CGFloat = 0
-        if dashboard.visibleWidgets.isEmpty {
+        if layout.widgets.isEmpty {
             symbol("gearshape", in: bounds.insetBy(dx:4,dy:4))
         }
-        for w in dashboard.visibleWidgets {
-            let width = w.width
+        for w in layout.widgets {
+            let width = layout.width(of:w)
             let top = CGRect(x:x,y:bounds.midY+1*scale,width:width,height:18*scale)
             let lower = CGRect(x:x,y:bounds.midY-17*scale,width:width,height:16*scale)
             let r = dashboard.readings[w]
@@ -220,7 +278,7 @@ final class Dashboard: NSObject {
     private var anchors: [CGDirectDisplayID:Anchor] = [:]
     private(set) var spacer: NSStatusItem!
     private var settings: NSWindow?
-    var visibleWidgets: [Widget] { Widget.allCases.filter(prefs.enabled.contains) }
+    private var displayKeys: [CGDirectDisplayID:String] = [:]
 
     init(defaults: UserDefaults = UserDefaults(suiteName:"local.dynamicsea.widgets")!) {
         prefs = Preferences(defaults)
@@ -231,15 +289,22 @@ final class Dashboard: NSObject {
         spacer.button?.setAccessibilityLabel("Dynamic Sea")
         spacer.menu = menu(for:nil)
         prefs.changed = { [weak self] in self?.configure() }
+        NotificationCenter.default.addObserver(self, selector:#selector(configure), name:NSApplication.didChangeScreenParametersNotification, object:nil)
         configure()
         let timer = Timer(timeInterval:0.25,repeats:true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer,forMode:.common)
     }
-    private func configure() {
-        history = history.filter { prefs.enabled.contains($0.key) }
-        readings = readings.filter { prefs.enabled.contains($0.key) }
-        selected = prefs.enabled
-        spacer.length = max(24,visibleWidgets.reduce(0) { $0 + $1.width })
+    @objc private func configure() {
+        displayKeys = Dictionary(uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return nil }
+            return (id,screen.profileKey)
+        })
+        let layouts = displayKeys.values.map(prefs.layout(for:))
+        selected = layouts.reduce(into: Set<Widget>()) { $0.formUnion($1.enabled) }
+        history = history.filter { selected.contains($0.key) }
+        readings = readings.filter { selected.contains($0.key) }
+        let width = layouts.map(\.width).max() ?? 24
+        if spacer.length != width { spacer.length = width }
         nextSample = 0
         redraw()
         tick()
@@ -271,7 +336,7 @@ final class Dashboard: NSObject {
     private func redraw() {
         for panel in panels.values { panel.contentView?.needsDisplay = true }
     }
-    private func makePanel() -> TopPanel {
+    private func makePanel(profileKey: String) -> TopPanel {
         let panel = TopPanel(contentRect:.zero,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
         panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue+1)
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary]
@@ -281,7 +346,7 @@ final class Dashboard: NSObject {
         panel.backgroundColor = NSColor(white: 0, alpha: 1.0 / 255)
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        let strip = Strip(self)
+        let strip = Strip(self,profileKey:profileKey)
         panel.contentView = strip
         strip.toolTip = "クリックで詳細、右クリックで設定"
         return panel
@@ -318,14 +383,16 @@ final class Dashboard: NSObject {
         }
         for screen in screens {
             guard let id = screen.deviceDescription[number] as? CGDirectDisplayID else { continue }
-            let panel = panels[id] ?? makePanel()
+            guard let key = displayKeys[id] else { continue }
+            let panel = panels[id] ?? makePanel(profileKey:key)
             panels[id] = panel
             guard let anchor = anchors[id] ?? current else { continue }
             let builtInBand = screen.safeAreaInsets.top > 0
             let bar = anchors[id]?.barHeight ?? (builtInBand ? 45 : externalHeight(screen))
             let height = prefs.fullHeight ? bar : min(bar,45/screen.backingScaleFactor)
-            let frame = NSRect(x:screen.frame.maxX-anchor.rightInset-spacer.length,
-                               y:screen.frame.maxY-(bar+height)/2,width:spacer.length,height:height)
+            let width = prefs.layout(for:key).width
+            let frame = NSRect(x:screen.frame.maxX-anchor.rightInset-width,
+                               y:screen.frame.maxY-(bar+height)/2,width:width,height:height)
             let permitted = screen.auxiliaryTopRightArea ?? screen.frame
             guard frame.minX >= permitted.minX, frame.maxX <= permitted.maxX else {
                 if panel.isVisible { panel.orderOut(nil) }
@@ -383,6 +450,6 @@ final class Dashboard: NSObject {
     func report() {
         print("spacer",spacer.button?.window?.frame as Any)
         for (id,panel) in panels { print("display",id,"panel",panel.frame,"visible",panel.isVisible) }
-        for w in visibleWidgets { print(w.rawValue,readings[w]?.value ?? (w == .clock ? timeStrings().0 : "—"),readings[w]?.detail ?? "",history[w]?.count ?? 0) }
+        for w in Widget.allCases where selected.contains(w) { print(w.rawValue,readings[w]?.value ?? (w == .clock ? timeStrings().0 : "—"),readings[w]?.detail ?? "",history[w]?.count ?? 0) }
     }
 }

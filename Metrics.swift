@@ -4,7 +4,7 @@ import CoreAudio
 import IOKit.ps
 import SystemConfiguration
 
-enum Widget: String, CaseIterable, Identifiable {
+enum Widget: String, CaseIterable, Identifiable, Codable {
     case clock = "時計", battery = "バッテリー", sound = "サウンド"
     case cpu = "CPU", gpu = "GPU", ram = "RAM", disk = "Disk", network = "Network"
     var id: String { rawValue }
