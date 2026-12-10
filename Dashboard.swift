@@ -93,6 +93,8 @@ final class Preferences: ObservableObject {
 private struct SamplePoint {
     var time: Double
     var value: Double?
+    var upper: Double? = nil
+    var lower: Double? = nil
 }
 
 final class Strip: NSView {
@@ -272,17 +274,52 @@ final class Strip: NSView {
         let duration = Double(dashboard.prefs.minutes * 60)
         let now = ProcessInfo.processInfo.systemUptime
         let samples = points.filter { now-$0.time <= duration }
-        let ceiling = [.disk,.network].contains(w) ? max(1,samples.compactMap(\.value).max() ?? 1) : 1
-        let path = NSBezierPath()
+        let bidirectional = w == .disk || w == .network
+        let baseline = bidirectional ? rect.midY : rect.minY
+        let ceiling = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
+        let height = bidirectional ? rect.height / 2 : rect.height
         NSColor.labelColor.withAlphaComponent(0.23).setStroke()
-        NSBezierPath.strokeLine(from:rect.origin,to:CGPoint(x:rect.maxX,y:rect.minY))
-        var previous: Double?
-        for s in samples {
-            guard let v = s.value else { previous = nil; continue }
-            let p = CGPoint(x:rect.maxX-(now-s.time)/duration*rect.width,y:rect.minY+min(1,v/ceiling)*rect.height)
-            if let previous, s.time-previous <= Double(dashboard.prefs.interval)*2.5 { path.line(to:p) } else { path.move(to:p); path.line(to:CGPoint(x:p.x-0.5,y:p.y)) }
-            previous = s.time
+        NSBezierPath.strokeLine(from: CGPoint(x: rect.minX, y: baseline), to: CGPoint(x: rect.maxX, y: baseline))
+        func drawSeries(_ field: KeyPath<SamplePoint, Double?>, direction: CGFloat) {
+            var segment: [CGPoint] = []
+            var previousTime: Double?
+            for sample in samples {
+                if let value = sample[keyPath: field] {
+                    if let previousTime, sample.time - previousTime > Double(dashboard.prefs.interval) * 2.5 {
+                        drawHistorySegment(segment, baseline: baseline)
+                        segment.removeAll(keepingCapacity: true)
+                    }
+                    segment.append(CGPoint(x: rect.maxX - (now - sample.time) / duration * rect.width,
+                                           y: baseline + direction * min(1, value / ceiling) * height))
+                    previousTime = sample.time
+                } else {
+                    drawHistorySegment(segment, baseline: baseline)
+                    segment.removeAll(keepingCapacity: true)
+                    previousTime = nil
+                }
+            }
+            drawHistorySegment(segment, baseline: baseline)
         }
+        if bidirectional {
+            drawSeries(\.upper, direction: 1)
+            drawSeries(\.lower, direction: -1)
+        } else {
+            drawSeries(\.value, direction: 1)
+        }
+    }
+
+    private func drawHistorySegment(_ points: [CGPoint], baseline: CGFloat) {
+        guard let first = points.first, let last = points.last else { return }
+        let path = NSBezierPath()
+        path.move(to: points.count == 1 ? CGPoint(x: first.x - 0.5, y: first.y) : first)
+        if points.count == 1 { path.line(to: first) }
+        else { for point in points.dropFirst() { path.line(to: point) } }
+        let area = path.copy() as! NSBezierPath
+        area.line(to: CGPoint(x: last.x, y: baseline))
+        area.line(to: CGPoint(x: first.x, y: baseline))
+        area.close()
+        NSColor.labelColor.withAlphaComponent(0.16).setFill()
+        area.fill()
         NSColor.labelColor.setStroke()
         path.lineWidth = 1.25
         path.stroke()
@@ -292,6 +329,7 @@ final class Strip: NSView {
 final class Dashboard: NSObject, NSMenuDelegate {
     let prefs: Preferences
     private let audio: AudioControls
+    private let wifi = WiFiControls()
     private let sampler = Sampler()
     private let queue = DispatchQueue(label:"RichMenuBarItems.metrics",qos:.utility)
     private var busy = false
@@ -390,7 +428,12 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 guard enabled == selected else { return }
                 readings = samples
                 for w in selected where w.isMetric {
-                    history[w,default:[]].append(SamplePoint(time:now,value:samples[w]?.level))
+                    let sample = samples[w]
+                    let first = sample?.parts.first
+                    let second = sample?.parts.dropFirst().first
+                    history[w,default:[]].append(SamplePoint(time: now, value: sample?.level,
+                                                             upper: w == .network ? second : first,
+                                                             lower: w == .network ? first : second))
                     history[w]?.removeAll { now - $0.time > 600 }
                 }
                 redraw()
@@ -588,6 +631,13 @@ final class Dashboard: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         if w == .sound {
             audio.populate(menu)
+            menu.addItem(.separator())
+        } else if w == .network {
+            wifi.populate(menu)
+            if let reading = readings[.network] {
+                menu.addItem(.separator())
+                menu.detail(reading.detail)
+            }
             menu.addItem(.separator())
         } else if w == .battery {
             let r = readings[.battery]

@@ -134,7 +134,7 @@ extension NSMenu {
     }
     @discardableResult
     func deviceItem(_ title: String, symbol: String, selected: Bool, connected: Bool = true, battery: Int? = nil,
-                    disconnect: (() -> Void)? = nil, action: (() -> Void)? = nil) -> SoundDeviceMenuRow {
+                    trailingSymbol: String? = nil, disconnect: (() -> Void)? = nil, action: (() -> Void)? = nil) -> SoundDeviceMenuRow {
         let item = NSMenuItem(title: title, action: action == nil ? nil : #selector(SoundDeviceMenuRow.activate), keyEquivalent: "")
         item.setAccessibilityValue(NSNumber(value: selected))
         let size = NSSize(width: 22, height: 22)
@@ -154,7 +154,8 @@ extension NSMenu {
             }
             return true
         }
-        let row = SoundDeviceMenuRow(item: item, connected: connected, battery: battery, action: action, disconnect: disconnect)
+        let row = SoundDeviceMenuRow(item: item, connected: connected, battery: battery, trailingSymbol: trailingSymbol,
+                                     action: action, disconnect: disconnect)
         item.view = row
         item.target = row
         addItem(item)

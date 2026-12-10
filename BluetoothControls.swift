@@ -5,7 +5,7 @@ import IOBluetooth
 import Combine
 import Darwin
 
-private final class BluetoothPowerSwitch: NSButton {
+final class MenuPowerSwitch: NSButton {
     override var intrinsicContentSize: NSSize { NSSize(width: 36, height: 20) }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -99,7 +99,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         guard let power = powerState, power == 0 || power == 1 else { return }
         let title = NSTextField(labelWithString: "Bluetooth")
         title.font = .boldSystemFont(ofSize: 13)
-        let toggle = BluetoothPowerSwitch()
+        let toggle = MenuPowerSwitch()
         toggle.setButtonType(.pushOnPushOff)
         toggle.isBordered = false
         toggle.title = ""

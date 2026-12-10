@@ -10,7 +10,7 @@ final class SoundDeviceMenuRow: NSButton {
     private var busy = false
     var operationObservation: AnyCancellable?
 
-    init(item: NSMenuItem, connected: Bool, battery: Int?, action: (() -> Void)?, disconnect: (() -> Void)?) {
+    init(item: NSMenuItem, connected: Bool, battery: Int?, trailingSymbol: String?, action: (() -> Void)?, disconnect: (() -> Void)?) {
         performPrimaryAction = action
         performDisconnect = disconnect
         super.init(frame: NSRect(x: 0, y: 0, width: 286, height: 28))
@@ -60,8 +60,14 @@ final class SoundDeviceMenuRow: NSButton {
             reading.setHuggingPriority(.required, for: .horizontal)
             contents.addArrangedSubview(reading)
             setAccessibilityValue(percent.stringValue)
-        } else if !connected {
-            setAccessibilityValue(localized("未接続"))
+        } else {
+            if let trailingSymbol, let image = NSImage(systemSymbolName: trailingSymbol, accessibilityDescription: nil) {
+                let accessory = NSImageView(image: image)
+                accessory.contentTintColor = .secondaryLabelColor
+                accessory.setContentHuggingPriority(.required, for: .horizontal)
+                contents.addArrangedSubview(accessory)
+            }
+            if !connected { setAccessibilityValue(localized("未接続")) }
         }
         addSubview(contents)
         contents.translatesAutoresizingMaskIntoConstraints = false
