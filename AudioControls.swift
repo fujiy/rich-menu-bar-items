@@ -57,6 +57,32 @@ enum AudioRouting {
         write(system, selector(scope), id)
     }
 
+    static func deviceSymbol(_ id: ID, scope: UInt32) -> String {
+        let transport = read(id, kAudioDevicePropertyTransportType, UInt32(0))
+        switch transport {
+        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAutoAggregate:
+            return "waveform"
+        case kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless:
+            return "iphone"
+        case kAudioDeviceTransportTypeAirPlay:
+            return "airplayaudio"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort:
+            return "display"
+        default:
+            break
+        }
+        let terminals: [UInt32] = ids(id, kAudioDevicePropertyStreams, scope: scope).compactMap {
+            read($0, kAudioStreamPropertyTerminalType, UInt32(0))
+        }
+        // Some drivers report USB Audio terminal codes rather than Core Audio FourCCs.
+        if terminals.contains(kAudioStreamTerminalTypeHeadphones) || terminals.contains(kAudioStreamTerminalTypeHeadsetMicrophone)
+            || terminals.contains(0x0302) || terminals.contains(0x0402) { return "headphones" }
+        if scope == input { return "mic.fill" }
+        if terminals.contains(kAudioStreamTerminalTypeDisplayPort) || terminals.contains(kAudioStreamTerminalTypeHDMI) { return "display" }
+        if terminals.contains(kAudioStreamTerminalTypeLine) { return "cable.connector" }
+        return "speaker.wave.2.fill"
+    }
+
     struct Volume {
         let device: ID
         let key: UInt32
@@ -130,7 +156,7 @@ final class AudioControls: NSObject {
         row.edgeInsets = NSEdgeInsets(top: 2, left: 14, bottom: 2, right: 16)
         row.autoresizingMask = [.width]
         row.spacing = 8
-        let mute = NSButton(image: NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", accessibilityDescription: localized("消音"))!, target: self, action: #selector(toggleMute))
+        let mute = NSButton(image: NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : AudioRouting.deviceSymbol(volume.device, scope: AudioRouting.output), accessibilityDescription: localized("消音"))!, target: self, action: #selector(toggleMute))
         mute.isBordered = false
         mute.tag = Int(output)
         mute.isEnabled = volume.canMute
@@ -162,7 +188,7 @@ final class AudioControls: NSObject {
         let initialCount = menu.items.count
         for id in devices {
             guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
-            let item = menu.command(name, target: self, action: #selector(selectDevice), value: id)
+            let item = menu.command(name, target: self, action: #selector(selectDevice), value: id, icon: AudioRouting.deviceSymbol(id, scope: scope))
             item.tag = Int(scope)
             item.state = id == current ? .on : .off
         }
@@ -181,7 +207,7 @@ final class AudioControls: NSObject {
     }
     private func updateRow(_ button: NSButton) {
         let volume = AudioRouting.Volume(UInt32(button.tag))
-        button.image = NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", accessibilityDescription: localized("消音"))
+        button.image = NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : AudioRouting.deviceSymbol(volume.device, scope: AudioRouting.output), accessibilityDescription: localized("消音"))
         if let slider = (button.superview as? NSStackView)?.arrangedSubviews.last as? NSSlider {
             slider.doubleValue = volume.muted ? 0 : Double(volume.level ?? 0)
         }

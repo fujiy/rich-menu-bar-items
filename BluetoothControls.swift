@@ -63,11 +63,37 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         for device in devices {
             let connected = device.isConnected()
             let title = device.nameOrAddress ?? localized("Bluetooth機器")
-            let item = menu.command(title, target: self, action: #selector(toggleConnection), value: device)
+            let item = menu.command(title, target: self, action: #selector(toggleConnection), value: device,
+                                    icon: Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor))
             item.state = connected ? .on : .off
             item.toolTip = localized(connected ? "クリックして切断" : "クリックして接続")
             if operation != nil { item.action = nil }
         }
+    }
+
+    static func deviceSymbol(major: BluetoothDeviceClassMajor, minor: BluetoothDeviceClassMinor) -> String {
+        switch Int(major) {
+        case kBluetoothDeviceClassMajorAudio:
+            switch Int(minor) {
+            case kBluetoothDeviceClassMinorAudioHeadphones, kBluetoothDeviceClassMinorAudioHeadset, kBluetoothDeviceClassMinorAudioHandsFree: return "headphones"
+            case kBluetoothDeviceClassMinorAudioMicrophone: return "mic.fill"
+            case kBluetoothDeviceClassMinorAudioCar: return "car.fill"
+            case kBluetoothDeviceClassMinorAudioVideoMonitor, kBluetoothDeviceClassMinorAudioVideoDisplayAndLoudspeaker: return "display"
+            default: return "speaker.wave.2.fill"
+            }
+        case kBluetoothDeviceClassMajorPeripheral:
+            switch Int(minor) & 0x30 {
+            case kBluetoothDeviceClassMinorPeripheral1Keyboard, kBluetoothDeviceClassMinorPeripheral1Combo: return "keyboard"
+            case kBluetoothDeviceClassMinorPeripheral1Pointing: return "computermouse"
+            default:
+                if [kBluetoothDeviceClassMinorPeripheral2Joystick, kBluetoothDeviceClassMinorPeripheral2Gamepad].contains(Int(minor)) { return "gamecontroller" }
+            }
+        case kBluetoothDeviceClassMajorPhone: return "iphone"
+        case kBluetoothDeviceClassMajorComputer: return minor == kBluetoothDeviceClassMinorComputerLaptop ? "laptopcomputer" : "desktopcomputer"
+        case kBluetoothDeviceClassMajorWearable where minor == kBluetoothDeviceClassMinorWearableWristWatch: return "applewatch"
+        default: break
+        }
+        return "antenna.radiowaves.left.and.right"
     }
 
     @objc private func toggleConnection(_ sender: NSMenuItem) {

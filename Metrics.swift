@@ -178,6 +178,6 @@ final class Sampler {
         let state = AudioRouting.Volume(device)
         let muted = state.muted, volume = state.level
         let v = muted ? 0 : volume.map(Double.init)
-        return Reading(value: v.map(percent) ?? "—", detail: muted ? localized("消音") : v.map { localized("volume.detail",percent($0)) } ?? localized("出力機器側で音量調整"), level: v, symbol: muted || v == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        return Reading(value: v.map(percent) ?? "—", detail: muted ? localized("消音") : v.map { localized("volume.detail",percent($0)) } ?? localized("出力機器側で音量調整"), level: v, symbol: muted || v == 0 ? "speaker.slash.fill" : AudioRouting.deviceSymbol(device, scope: AudioRouting.output))
     }
 }
