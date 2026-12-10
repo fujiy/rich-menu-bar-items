@@ -135,7 +135,7 @@ final class Strip: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         if let widget {
-            dashboard.menu(for: widget).popUp(positioning:nil, at:NSPoint(x:0,y:-1), in:self)
+            dashboard.openMenu(for: widget, sender: self)
             return
         }
         dashboard.showSettings()
@@ -551,7 +551,12 @@ final class Dashboard: NSObject, NSMenuDelegate {
         formatter.setLocalizedDateFormatFromTemplate("MMMdEEE")
         return (time,formatter.string(from:date))
     }
-    func menu(for w: Widget?) -> NSMenu {
+    func openMenu(for widget: Widget, sender: Strip) {
+        guard let slot = prefs.assignments.firstIndex(of: widget) else { return }
+        items[slot]?.button?.performClick(sender)
+    }
+
+    private func menu(for w: Widget?) -> NSMenu {
         let menu = NSMenu(title:w.map { localized($0.rawValue) } ?? localized("設定"))
         populate(menu, for:w)
         return menu
