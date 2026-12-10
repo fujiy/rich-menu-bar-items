@@ -1,0 +1,18 @@
+AudioControls.swift
+  h_cf2709b4c84c54 60-85,159,191,210
+BluetoothControls.swift
+  h_cf2709b4c84c54 66-67,74-98
+Metrics.swift
+  h_cf2709b4c84c54 181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5c5e794dcaf2a70383ec11ac5406d981118afaf7",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
