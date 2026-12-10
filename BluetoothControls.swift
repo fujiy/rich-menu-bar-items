@@ -5,6 +5,25 @@ import IOBluetooth
 import Combine
 import Darwin
 
+private final class BluetoothPowerSwitch: NSButton {
+    override var intrinsicContentSize: NSSize { NSSize(width: 36, height: 20) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Menu windows draw native controls as inactive, even when the switch is usable.
+        let on = state == .on
+        let track = NSRect(x: bounds.midX - 18, y: bounds.midY - 10, width: 36, height: 20)
+        let trackColor = on ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.19)
+        trackColor.withSystemEffect(isEnabled ? .none : .disabled).setFill()
+        NSBezierPath(roundedRect: track, xRadius: 10, yRadius: 10).fill()
+
+        let onRight = on != (userInterfaceLayoutDirection == .rightToLeft)
+        let knob = NSRect(x: onRight ? track.maxX - 18 : track.minX + 2,
+                          y: track.minY + 2, width: 16, height: 16)
+        NSColor.white.withAlphaComponent(isEnabled ? 1 : 0.65).setFill()
+        NSBezierPath(ovalIn: knob).fill()
+    }
+}
+
 final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDelegate {
     // IOBluetooth links these functions, but they are absent from its public headers.
     private typealias ReadPower = @convention(c) () -> Int32
@@ -76,7 +95,10 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         guard let power = Self.powerAPI?.read(), power == 0 || power == 1 else { return }
         let title = NSTextField(labelWithString: "Bluetooth")
         title.font = .boldSystemFont(ofSize: 13)
-        let toggle = NSSwitch()
+        let toggle = BluetoothPowerSwitch()
+        toggle.setButtonType(.pushOnPushOff)
+        toggle.isBordered = false
+        toggle.title = ""
         toggle.state = power == 1 ? .on : .off
         toggle.target = self
         toggle.action = #selector(setPower)
@@ -97,7 +119,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         menu.addItem(item)
     }
 
-    @objc private func setPower(_ sender: NSSwitch) {
+    @objc private func setPower(_ sender: NSButton) {
         guard let api = Self.powerAPI, !changingPower, operation == nil else { return }
         let power: Int32 = sender.state == .on ? 1 : 0
         changingPower = true
