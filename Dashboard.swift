@@ -166,9 +166,34 @@ final class Strip: NSView {
         tinted.unlockFocus()
         return tinted
     }
-    private func symbol(_ name: String, in rect: CGRect, overlay: String? = nil) {
+    private static func batteryImage(level: Double, configuration: NSImage.SymbolConfiguration) -> NSImage? {
+        let empty = NSImage(systemSymbolName: "battery.0percent", accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
+        guard level > 0, let empty,
+              let full = NSImage(systemSymbolName: "battery.100percent", accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration) else { return empty }
+        if level >= 1 { return full }
+
+        return NSImage(size: empty.size, flipped: false) { bounds in
+            // The SF Symbol includes space for the outline and terminal outside the charge fill.
+            let split = bounds.minX + bounds.width * (0.125 + 0.64 * level)
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: bounds.minX, y: bounds.minY, width: split - bounds.minX, height: bounds.height)).addClip()
+            full.draw(in: bounds)
+            NSGraphicsContext.restoreGraphicsState()
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: split, y: bounds.minY, width: bounds.maxX - split, height: bounds.height)).addClip()
+            empty.draw(in: bounds)
+            NSGraphicsContext.restoreGraphicsState()
+            return true
+        }
+    }
+
+    private func symbol(_ name: String, in rect: CGRect, overlay: String? = nil, batteryLevel: Double? = nil) {
         let pointSize = min(16, rect.height * 0.83)
-        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium)) else { return }
+        let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
+        let image = batteryLevel.flatMap { Self.batteryImage(level: $0, configuration: configuration) }
+            ?? NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
+        guard let image else { return }
         let size = image.size
         let scale = min(rect.width/size.width, rect.height/size.height, 1)
         let dest = NSRect(x:rect.midX-size.width*scale/2,y:rect.midY-size.height*scale/2,width:size.width*scale,height:size.height*scale)
@@ -219,7 +244,8 @@ final class Strip: NSView {
             text(strings.0, min(CGFloat(options.clockSize ?? 15),top.height), top, .medium)
             if secondary { text(strings.1, 11*scale, lower) }
         case .battery, .sound:
-            symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: top, overlay: r?.accessorySymbol)
+            symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: top,
+                   overlay: r?.accessorySymbol, batteryLevel: w == .battery ? r?.level : nil)
             guard secondary else { return }
             if w == .sound, let v = r?.level {
                 let track = CGRect(x:lower.midX-13,y:lower.midY-2,width:26,height:4)

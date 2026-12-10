@@ -212,9 +212,8 @@ final class Sampler {
             let charging = d[kIOPSIsChargingKey] as? Bool == true
             let charged = d[kIOPSIsChargedKey] as? Bool == true
             let state = charging ? "充電中" : ac ? (charged ? "充電完了" : "電源接続・充電停止中") : "バッテリー駆動"
-            let step = Int((fraction*4).rounded())*25
             let minutes = d[kIOPSTimeToFullChargeKey] as? Int
-            return Reading(value: percent(fraction), detail: localized(state), level: fraction, symbol: "battery.\(step)percent", accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac, energyMode: readEnergyMode(onAC: ac))
+            return Reading(value: percent(fraction), detail: localized(state), level: fraction, accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac, energyMode: readEnergyMode(onAC: ac))
         }
         return nil
     }
