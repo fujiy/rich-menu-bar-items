@@ -29,6 +29,7 @@ final class Preferences: ObservableObject {
     @Published var enabled: Set<Widget> { didSet { save() } }
     @Published var charts: [String:String] { didSet { save() } }
     @Published var seconds: Bool { didSet { save() } }
+    @Published var showWeekday: Bool { didSet { save() } }
     @Published var utc: Bool { didSet { save() } }
     @Published var interval: Int { didSet { save() } }
     @Published var minutes: Int { didSet { save() } }
@@ -76,6 +77,7 @@ final class Preferences: ObservableObject {
         orderedWidgets = order.count == Widget.allCases.count && Set(order) == Set(Widget.allCases) ? order : initialMapping
         charts = saved["charts"] as? [String:String] ?? [:]
         seconds = saved["seconds"] as? Bool ?? false
+        showWeekday = saved["showWeekday"] as? Bool ?? true
         utc = saved["utc"] as? Bool ?? false
         interval = max(1, min(10,saved["interval"] as? Int ?? 2))
         minutes = max(1, min(10,saved["minutes"] as? Int ?? 1))
@@ -83,7 +85,7 @@ final class Preferences: ObservableObject {
     }
     func chart(_ w: Widget) -> Chart { charts[w.rawValue].flatMap(Chart.init(rawValue:)) ?? .value }
     private func save() {
-        defaults.set(["options":(try? PropertyListEncoder().encode(options)) ?? Data(),"assignments":assignments.map(\.rawValue), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"utc":utc,"interval":interval,"minutes":minutes,"iconSpacing":iconSpacing], forKey: "widgetPreferences")
+        defaults.set(["options":(try? PropertyListEncoder().encode(options)) ?? Data(),"assignments":assignments.map(\.rawValue), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"showWeekday":showWeekday,"utc":utc,"interval":interval,"minutes":minutes,"iconSpacing":iconSpacing], forKey: "widgetPreferences")
         changed?()
     }
 }
@@ -556,8 +558,12 @@ final class Dashboard: NSObject, NSMenuDelegate {
         formatter.timeZone = prefs.utc ? TimeZone(secondsFromGMT:0) : .current
         formatter.dateFormat = prefs.seconds ? "HH:mm:ss" : "HH:mm"
         let time = formatter.string(from:date)
-        formatter.setLocalizedDateFormatFromTemplate("MMMdEEE")
-        return (time,formatter.string(from:date))
+        if formatter.locale.language.languageCode?.identifier == "en" {
+            formatter.dateFormat = prefs.showWeekday ? "EEE MMM d" : "MMM d"
+        } else {
+            formatter.setLocalizedDateFormatFromTemplate(prefs.showWeekday ? "MMMdEEE" : "MMMd")
+        }
+        return (time,formatter.string(from:date).replacingOccurrences(of: ",", with: ""))
     }
     func openMenu(for widget: Widget, sender: Strip) {
         guard let slot = prefs.assignments.firstIndex(of: widget) else { return }

@@ -4,6 +4,7 @@
 "バッテリー" = "Battery";
 "サウンド" = "Sound";
 "秒を表示" = "Show seconds";
+"曜日を表示" = "Show weekday";
 "UTCで表示" = "Show time in UTC";
 "システム状況" = "System monitoring";
 "更新間隔" = "Update interval";

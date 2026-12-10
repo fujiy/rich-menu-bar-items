@@ -48,6 +48,7 @@ struct SettingsView: View {
                         if w == .clock {
                             Section {
                                 Toggle(localized("秒を表示"),isOn:$prefs.seconds)
+                                Toggle(localized("曜日を表示"),isOn:$prefs.showWeekday)
                                 Toggle(localized("UTCで表示"),isOn:$prefs.utc)
                             }
                         }
