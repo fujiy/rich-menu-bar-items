@@ -176,10 +176,9 @@ final class Strip: NSView {
         if menuHighlighted {
             let rect = bounds.insetBy(dx: 0.5, dy: 1)
             let radius = min(9, rect.height / 2)
-            // The system draws a shorter capsule behind this overlay while tracking.
-            // Use an opaque selection so both widget rows share one background.
             let fill = NSColor.controlBackgroundColor.blended(withFraction: 0.22, of: .labelColor)
-            (fill ?? .controlBackgroundColor).withAlphaComponent(1).setFill()
+            let opacity: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0.5
+            (fill ?? .controlBackgroundColor).withAlphaComponent(opacity).setFill()
             NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
         }
         let scale = min(1,bounds.height/40)
