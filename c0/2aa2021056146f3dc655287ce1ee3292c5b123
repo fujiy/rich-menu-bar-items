@@ -1,0 +1,34 @@
+Resources/ja.lproj/Localizable.strings
+  s_5d49ee55aaece3::t_4e4c54b47a7cfa 14
+Settings.swift
+  s_5d49ee55aaece3::t_4e4c54b47a7cfa 55,67-68,84
+Resources/en.lproj/Localizable.strings
+  s_5d49ee55aaece3::t_4e4c54b47a7cfa 14
+Dashboard.swift
+  s_5d49ee55aaece3::t_70d865b7428452 7,28,35,38,40,44-45,67-72,82,86,99,206,210-211,334,351,401,411,468,477-480,495,497,501,513-514
+BluetoothControls.swift
+  s_5d49ee55aaece3::t_e03474bc4fcd5d 54,112,133-140
+  s_5d49ee55aaece3::t_ae01fd3ed5bcbe 52-53,98-99,127-132,141-144,152-158
+"Rich Menu Bar Items.app/Contents/Resources/en.lproj/Localizable.strings"
+  s_5d49ee55aaece3::t_0fb83de8de9782 14
+"Rich Menu Bar Items.app/Contents/Resources/ja.lproj/Localizable.strings"
+  s_5d49ee55aaece3::t_16d003d1c5d8dd 14
+"Rich Menu Bar Items.app/Contents/_CodeSignature/CodeResources"
+  s_5d49ee55aaece3::t_8c70a7419cf6ca 20,38,59,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c02aa2021056146f3dc655287ce1ee3292c5b123",
+  "prompts": {},
+  "sessions": {
+    "s_5d49ee55aaece3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25e78-af68-74f1-8ad5-588d1d0695bb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
