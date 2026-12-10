@@ -55,8 +55,12 @@
 "バッテリー設定…" = "Battery Settings…";
 "利用可能な機器なし" = "No available devices";
 "フル充電まで約%d分" = "About %d min until fully charged";
-"低電力モード：オン" = "Low Power Mode: On";
-"低電力モード：オフ" = "Low Power Mode: Off";
+"電源：%@" = "Power Source: %@";
+"電源アダプタ" = "Power Adapter";
+"電力モード" = "Energy Mode";
+"自動" = "Automatic";
+"低電力" = "Low Power";
+"高出力" = "High Power";
 "Bluetoothのアクセスが許可されていません" = "Bluetooth access is not allowed";
 "Bluetoothはオフです" = "Bluetooth is off";
 "Bluetoothを利用できません" = "Bluetooth is unavailable";

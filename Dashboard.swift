@@ -598,12 +598,35 @@ final class Dashboard: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         } else if w == .battery {
             let r = readings[.battery]
-            menu.addItem(.sectionHeader(title: localized("バッテリー") + "　" + (r?.value ?? "—")))
+            let title = NSTextField(labelWithString: localized("バッテリー"))
+            title.font = .boldSystemFont(ofSize: 14)
+            let percent = NSTextField(labelWithString: r?.value ?? "—")
+            percent.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
+            percent.textColor = .secondaryLabelColor
+            percent.setContentHuggingPriority(.required, for: .horizontal)
+            let heading = NSStackView(views: [title, percent])
+            heading.frame = NSRect(x: 0, y: 0, width: 286, height: 34)
+            heading.autoresizingMask = [.width]
+            heading.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+            heading.alignment = .centerY
+            heading.distribution = .fill
+            let headerItem = NSMenuItem()
+            headerItem.view = heading
+            menu.addItem(headerItem)
             if let r {
-                menu.detail(r.detail)
+                if let ac = r.batteryOnAC {
+                    menu.detail(localized("電源：%@", localized(ac ? "電源アダプタ" : "バッテリー")))
+                }
+                if r.batteryOnAC == true { menu.detail(r.detail) }
                 if let minutes = r.chargeMinutes { menu.detail(localized("フル充電まで約%d分", minutes)) }
+                if let energy = r.energyMode {
+                    menu.addItem(.separator())
+                    menu.addItem(.sectionHeader(title: localized("電力モード")))
+                    for mode in (energy.supportsHigh ? [EnergyMode.Mode.automatic, .low, .high] : [.automatic, .low]) {
+                        menu.deviceItem(mode.title, symbol: mode.symbol, selected: energy.current == mode)
+                    }
+                }
             }
-            menu.detail(localized(ProcessInfo.processInfo.isLowPowerModeEnabled ? "低電力モード：オン" : "低電力モード：オフ"))
             menu.addItem(.separator())
             audio.addSystemSettings(to: menu, title: "バッテリー設定…", pane: "com.apple.Battery-Settings.extension")
             menu.addItem(.separator())

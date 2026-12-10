@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 final class SoundDeviceMenuRow: NSButton {
-    private let performPrimaryAction: () -> Void
+    private let performPrimaryAction: (() -> Void)?
     private let performDisconnect: (() -> Void)?
     private let icon = NSImageView()
     private let spinner = NSProgressIndicator()
@@ -10,7 +10,7 @@ final class SoundDeviceMenuRow: NSButton {
     private var busy = false
     var operationObservation: AnyCancellable?
 
-    init(item: NSMenuItem, connected: Bool, battery: Int?, action: @escaping () -> Void, disconnect: (() -> Void)?) {
+    init(item: NSMenuItem, connected: Bool, battery: Int?, action: (() -> Void)?, disconnect: (() -> Void)?) {
         performPrimaryAction = action
         performDisconnect = disconnect
         super.init(frame: NSRect(x: 0, y: 0, width: 286, height: 28))
@@ -20,6 +20,11 @@ final class SoundDeviceMenuRow: NSButton {
         target = self
         self.action = #selector(activate)
         setAccessibilityLabel(item.title)
+        if action == nil {
+            isEnabled = false
+            setAccessibilityRole(.staticText)
+            setAccessibilityValue(item.accessibilityValue())
+        }
 
         let badge = NSView()
         badge.widthAnchor.constraint(equalToConstant: 22).isActive = true
@@ -95,7 +100,7 @@ final class SoundDeviceMenuRow: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard hovered || enclosingMenuItem?.isHighlighted == true else { return }
+        guard isEnabled, hovered || enclosingMenuItem?.isHighlighted == true else { return }
         NSColor.labelColor.withAlphaComponent(0.09).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 0), xRadius: 7, yRadius: 7).fill()
     }
@@ -123,7 +128,7 @@ final class SoundDeviceMenuRow: NSButton {
     }
 
     @objc func activate() {
-        if isEnabled { performPrimaryAction() }
+        if isEnabled { performPrimaryAction?() }
     }
 
     override func rightMouseDown(with event: NSEvent) {

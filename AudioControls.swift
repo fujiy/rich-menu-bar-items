@@ -134,8 +134,8 @@ extension NSMenu {
     }
     @discardableResult
     func deviceItem(_ title: String, symbol: String, selected: Bool, connected: Bool = true, battery: Int? = nil,
-                    disconnect: (() -> Void)? = nil, action: @escaping () -> Void) -> SoundDeviceMenuRow {
-        let item = NSMenuItem(title: title, action: #selector(SoundDeviceMenuRow.activate), keyEquivalent: "")
+                    disconnect: (() -> Void)? = nil, action: (() -> Void)? = nil) -> SoundDeviceMenuRow {
+        let item = NSMenuItem(title: title, action: action == nil ? nil : #selector(SoundDeviceMenuRow.activate), keyEquivalent: "")
         item.setAccessibilityValue(NSNumber(value: selected))
         let size = NSSize(width: 22, height: 22)
         item.image = NSImage(size: size, flipped: false) { bounds in
@@ -312,11 +312,11 @@ final class AudioControls: NSObject {
                 continue
             }
             guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
-            menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current) { [weak self, weak menu] in
+            menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current, action: { [weak self, weak menu] in
                 menu?.cancelTracking()
                 guard AudioRouting.select(id, scope) else { NSSound.beep(); return }
                 self?.bluetooth.cancelPendingSelection(in: scope)
-            }
+            })
         }
         for device in withoutRoute {
             bluetooth.addAudioDevice(device, scope: scope, to: menu)

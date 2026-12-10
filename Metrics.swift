@@ -26,6 +26,50 @@ struct Reading {
     var symbol: String? = nil
     var accessorySymbol: String? = nil
     var chargeMinutes: Int? = nil
+    var batteryOnAC: Bool? = nil
+    var energyMode: EnergyMode? = nil
+}
+
+struct EnergyMode {
+    enum Mode: Int {
+        case automatic, low, high
+
+        var title: String {
+            switch self {
+            case .automatic: return localized("自動")
+            case .low: return localized("低電力")
+            case .high: return localized("高出力")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .automatic: return "battery.100percent"
+            case .low: return "battery.25percent"
+            case .high: return "bolt.fill"
+            }
+        }
+    }
+
+    let current: Mode
+    let supportsHigh: Bool
+
+    init?(settings: String) {
+        var legacyMode: Mode?
+        for line in settings.split(separator: "\n") {
+            let fields = line.split(whereSeparator: \.isWhitespace)
+            guard fields.count == 2, let value = Int(fields[1]), let mode = Mode(rawValue: value) else { continue }
+            if fields[0] == "powermode" {
+                current = mode
+                supportsHigh = true
+                return
+            }
+            if fields[0] == "lowpowermode", mode != .high { legacyMode = mode }
+        }
+        guard let legacyMode else { return nil }
+        current = legacyMode
+        supportsHigh = false
+    }
 }
 private func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
 private func rate(_ bytes: Double) -> String {
@@ -38,6 +82,9 @@ final class Sampler {
     deinit { mach_port_deallocate(mach_task_self_, host) }
     private var cpuTicks: [UInt32]?
     private var transfers: [Widget: (UInt64, UInt64, Double, String)] = [:]
+    private var energyMode: EnergyMode?
+    private var energyModeOnAC: Bool?
+    private var nextEnergyModeRead: TimeInterval = 0
 
     func sample(_ enabled: Set<Widget>) -> [Widget: Reading] {
         var result: [Widget: Reading] = [:]
@@ -167,9 +214,30 @@ final class Sampler {
             let state = charging ? "充電中" : ac ? (charged ? "充電完了" : "電源接続・充電停止中") : "バッテリー駆動"
             let step = Int((fraction*4).rounded())*25
             let minutes = d[kIOPSTimeToFullChargeKey] as? Int
-            return Reading(value: percent(fraction), detail: localized(state), level: fraction, symbol: "battery.\(step)percent", accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil)
+            return Reading(value: percent(fraction), detail: localized(state), level: fraction, symbol: "battery.\(step)percent", accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac, energyMode: readEnergyMode(onAC: ac))
         }
         return nil
+    }
+
+    private func readEnergyMode(onAC: Bool) -> EnergyMode? {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= nextEnergyModeRead || energyModeOnAC != onAC else { return energyMode }
+        nextEnergyModeRead = now + 10
+        energyModeOnAC = onAC
+        energyMode = nil
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-g"]
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        if process.terminationStatus == 0 {
+            energyMode = EnergyMode(settings: String(decoding: data, as: UTF8.self))
+        }
+        return energyMode
     }
 
     private func sound() -> Reading? {
