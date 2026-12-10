@@ -119,7 +119,6 @@ final class Strip: NSView {
     unowned let dashboard: Dashboard
     let profileKey: String
     var widget: Widget?
-    var menuHighlighted = false { didSet { needsDisplay = true } }
     init(_ dashboard: Dashboard, profileKey: String) {
         self.dashboard = dashboard
         self.profileKey = profileKey
@@ -173,14 +172,6 @@ final class Strip: NSView {
         tinted.draw(in:dest)
     }
     override func draw(_ dirtyRect: NSRect) {
-        if menuHighlighted {
-            let rect = bounds.insetBy(dx: 0.5, dy: 1)
-            let radius = min(9, rect.height / 2)
-            let fill = NSColor.controlBackgroundColor.blended(withFraction: 0.22, of: .labelColor)
-            let opacity: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : 0.5
-            (fill ?? .controlBackgroundColor).withAlphaComponent(opacity).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-        }
         let scale = min(1,bounds.height/40)
         guard let w = widget else {
             symbol("gearshape", in:bounds.insetBy(dx:4,dy:4))
@@ -295,8 +286,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     private var panels: [PanelKey:TopPanel] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
-    private weak var clickedStrip: Strip?
-    private weak var highlightedStrip: Strip?
     private var items: [Int:NSStatusItem] = [:]
     private var requestedWidths: [Int:CGFloat] = [:]
     private var slotOrder: [Int] = []
@@ -502,7 +491,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 let panel = panels[key] ?? makePanel(profileKey:profile)
                 panels[key] = panel
                 let strip = panel.contentView as! Strip
-                let opacity: CGFloat = strip.menuHighlighted || activeDisplay == nil || activeDisplay == id ? 1 : 0.65
+                let opacity: CGFloat = activeDisplay == nil || activeDisplay == id ? 1 : 0.65
                 if strip.alphaValue != opacity { strip.alphaValue = opacity }
                 if strip.widget != widget {
                     strip.widget = widget
@@ -564,8 +553,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     func openMenu(for widget: Widget, sender: Strip) {
         guard let slot = prefs.assignments.firstIndex(of: widget) else { return }
-        clickedStrip = sender
-        defer { clickedStrip = nil }
         items[slot]?.button?.performClick(sender)
     }
 
@@ -574,21 +561,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
         populate(menu, for:w)
         return menu
     }
-    func menuWillOpen(_ menu: NSMenu) {
-        guard let slot = items.first(where: { $0.value.menu === menu })?.key else { return }
-        let widget = prefs.assignments[slot]
-        let screen = clickedStrip?.widget == widget ? clickedStrip?.window?.screen : NSScreen.main
-        guard let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return }
-        highlightedStrip?.menuHighlighted = false
-        highlightedStrip = panels[PanelKey(screen: id, slot: slot)]?.contentView as? Strip
-        highlightedStrip?.menuHighlighted = true
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        highlightedStrip?.menuHighlighted = false
-        highlightedStrip = nil
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         let slot = items.first(where: { $0.value.menu === menu })?.key
         populate(menu, for:slot.map { prefs.assignments[$0] })
