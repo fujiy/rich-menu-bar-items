@@ -135,11 +135,11 @@ extension NSMenu {
         let item = command(title, target: target, action: action, value: value)
         item.setAccessibilityValue(NSNumber(value: selected))
         let size = NSSize(width: 22, height: 22)
-        let badge = NSImage(size: size, flipped: false) { bounds in
-            let background = selected ? NSColor.systemBlue : NSColor.labelColor.withAlphaComponent(0.12)
+        item.image = NSImage(size: size, flipped: false) { bounds in
+            let background = selected ? NSColor.systemBlue : NSColor.labelColor.withAlphaComponent(0.09)
             background.setFill()
             NSBezierPath(ovalIn: bounds).fill()
-            let color = selected ? NSColor.white : NSColor.labelColor
+            let color = selected ? NSColor.white : NSColor.secondaryLabelColor
             let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
                 .applying(.init(paletteColors: [color]))
             if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
@@ -149,13 +149,9 @@ extension NSMenu {
             }
             return true
         }
-        let attachment = NSTextAttachment()
-        attachment.image = badge
-        attachment.bounds = NSRect(x: 0, y: -6, width: size.width, height: size.height)
-        let label = NSMutableAttributedString(attachment: attachment)
-        label.append(NSAttributedString(string: "  " + title))
-        item.attributedTitle = label
-        item.setAccessibilityLabel(title)
+        if #available(macOS 27.0, *) {
+            item.preferredImageVisibility = .visible
+        }
         return item
     }
     func detail(_ title: String) {
@@ -164,8 +160,97 @@ extension NSMenu {
     func group(_ title: String) -> NSMenu {
         let item = addItem(withTitle: title, action: nil, keyEquivalent: "")
         let child = NSMenu(title: title)
+        child.showsStateColumn = false
         item.submenu = child
         return child
+    }
+}
+
+private final class VolumeSliderCell: NSSliderCell {
+    override func drawBar(inside rect: NSRect, flipped: Bool) {
+        let track = NSRect(x: rect.minX, y: rect.midY - 10, width: rect.width, height: 20)
+        let outline = NSBezierPath(roundedRect: track, xRadius: 10, yRadius: 10)
+        NSColor.labelColor.withAlphaComponent(isEnabled ? 0.12 : 0.06).setFill()
+        outline.fill()
+        guard isEnabled, doubleValue > minValue else { return }
+
+        let rightToLeft = controlView?.userInterfaceLayoutDirection == .rightToLeft
+        let start = rightToLeft ? track.maxX : track.minX
+        let end = doubleValue == maxValue
+            ? (rightToLeft ? track.minX : track.maxX)
+            : knobRect(flipped: flipped).midX
+
+        NSGraphicsContext.saveGraphicsState()
+        outline.addClip()
+        NSColor.labelColor.withAlphaComponent(0.28).setFill()
+        NSBezierPath.fill(NSRect(x: min(start, end), y: track.minY,
+                                 width: abs(end - start), height: track.height))
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+private final class VolumeMenuView: NSStackView {
+    private let device: AudioRouting.ID
+    private let mute = NSButton()
+    private let slider = NSSlider()
+
+    init(volume: AudioRouting.Volume) {
+        device = volume.device
+        super.init(frame: NSRect(x: 0, y: 0, width: 264, height: 40))
+        edgeInsets = NSEdgeInsets(top: 3, left: 12, bottom: 3, right: 14)
+        autoresizingMask = [.width]
+        spacing = 8
+        alignment = .centerY
+
+        mute.setButtonType(.pushOnPushOff)
+        mute.imagePosition = .imageOnly
+        mute.isBordered = false
+        mute.target = self
+        mute.action = #selector(toggleMute)
+        mute.setAccessibilityLabel(localized("ミュート"))
+        mute.widthAnchor.constraint(equalToConstant: 26).isActive = true
+
+        slider.cell = VolumeSliderCell()
+        slider.minValue = 0
+        slider.maxValue = 1
+        slider.controlSize = .large
+        slider.isContinuous = true
+        slider.target = self
+        slider.action = #selector(changeVolume)
+        slider.setAccessibilityLabel(localized("音量"))
+        slider.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        addArrangedSubview(mute)
+        addArrangedSubview(slider)
+        update(volume)
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func update(_ volume: AudioRouting.Volume) {
+        let level = volume.muted ? 0 : Double(volume.level ?? 0)
+        let symbol = switch level {
+        case 0: "speaker.slash.fill"
+        case ..<0.34: "speaker.wave.1.fill"
+        case ..<0.67: "speaker.wave.2.fill"
+        default: "speaker.wave.3.fill"
+        }
+        let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+        mute.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        mute.state = volume.muted ? .on : .off
+        mute.isEnabled = volume.canMute
+        slider.doubleValue = level
+        slider.isEnabled = volume.canSet
+    }
+
+    @objc private func changeVolume(_ sender: NSSlider) {
+        if !AudioRouting.Volume(device).set(sender.floatValue) { NSSound.beep() }
+        update(AudioRouting.Volume(device))
+    }
+
+    @objc private func toggleMute() {
+        let volume = AudioRouting.Volume(device)
+        if !volume.setMuted(!volume.muted) { NSSound.beep() }
+        update(AudioRouting.Volume(device))
     }
 }
 
@@ -174,33 +259,17 @@ final class AudioControls: NSObject {
     init(bluetooth: BluetoothControls) { self.bluetooth = bluetooth }
 
     func populate(_ menu: NSMenu) {
+        menu.showsStateColumn = false
         let output = AudioRouting.current(AudioRouting.output)
         let volume = AudioRouting.Volume(output)
         menu.addItem(.sectionHeader(title: localized("サウンド")))
-        let row = NSStackView()
-        row.frame = NSRect(x: 0, y: 0, width: 252, height: 32)
-        row.edgeInsets = NSEdgeInsets(top: 2, left: 14, bottom: 2, right: 16)
-        row.autoresizingMask = [.width]
-        row.spacing = 8
-        let mute = NSButton(image: NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : AudioRouting.deviceSymbol(volume.device, scope: AudioRouting.output), accessibilityDescription: localized("消音"))!, target: self, action: #selector(toggleMute))
-        mute.isBordered = false
-        mute.tag = Int(output)
-        mute.isEnabled = volume.canMute
-        mute.setAccessibilityLabel(localized("消音"))
-        let slider = NSSlider(value: volume.muted ? 0 : Double(volume.level ?? 0), minValue: 0, maxValue: 1, target: self, action: #selector(changeVolume))
-        slider.tag = Int(output)
-        slider.isContinuous = true
-        slider.isEnabled = volume.canSet
-        slider.setAccessibilityLabel(localized("音量"))
-        row.addArrangedSubview(mute)
-        row.addArrangedSubview(slider)
         let control = NSMenuItem()
-        control.view = row
+        control.view = VolumeMenuView(volume: volume)
         menu.addItem(control)
         if !volume.canSet { menu.detail(localized("出力機器側で音量調整")) }
-        menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: localized("出力先")))
         addDevices(to: menu, scope: AudioRouting.output)
+        menu.addItem(.separator())
         addDevices(to: menu.group(localized("入力先")), scope: AudioRouting.input)
         if bluetooth.enabled { bluetooth.populate(menu.group(localized("Bluetooth機器"))) }
         menu.addItem(.separator())
@@ -223,25 +292,6 @@ final class AudioControls: NSObject {
 
     @objc private func selectDevice(_ item: NSMenuItem) {
         guard let id = item.representedObject as? UInt32, AudioRouting.select(id, UInt32(item.tag)) else { NSSound.beep(); return }
-    }
-    @objc private func changeVolume(_ sender: NSSlider) {
-        let volume = AudioRouting.Volume(UInt32(sender.tag))
-        if !volume.set(sender.floatValue) { sender.doubleValue = Double(volume.level ?? 0); NSSound.beep() }
-        if let mute = (sender.superview as? NSStackView)?.arrangedSubviews.first as? NSButton {
-            updateRow(mute)
-        }
-    }
-    private func updateRow(_ button: NSButton) {
-        let volume = AudioRouting.Volume(UInt32(button.tag))
-        button.image = NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : AudioRouting.deviceSymbol(volume.device, scope: AudioRouting.output), accessibilityDescription: localized("消音"))
-        if let slider = (button.superview as? NSStackView)?.arrangedSubviews.last as? NSSlider {
-            slider.doubleValue = volume.muted ? 0 : Double(volume.level ?? 0)
-        }
-    }
-    @objc private func toggleMute(_ sender: NSButton) {
-        let volume = AudioRouting.Volume(UInt32(sender.tag))
-        if !volume.setMuted(!volume.muted) { NSSound.beep() }
-        updateRow(sender)
     }
 
     func addSystemSettings(to menu: NSMenu, title: String, pane: String) {

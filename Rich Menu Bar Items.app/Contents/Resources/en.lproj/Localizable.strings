@@ -42,6 +42,7 @@
 "電源接続・充電停止中" = "Plugged in, not charging";
 "バッテリー駆動" = "On battery power";
 "消音" = "Muted";
+"ミュート" = "Mute";
 "volume.detail" = "Output volume %@";
 "出力機器側で音量調整" = "Volume controlled by the output device";
 "音量" = "Volume";
