@@ -1,5 +1,6 @@
 import AppKit
 import AudioToolbox
+import IOBluetooth
 
 enum AudioRouting {
     typealias ID = AudioObjectID
@@ -157,13 +158,6 @@ extension NSMenu {
     func detail(_ title: String) {
         addItem(withTitle: title, action: nil, keyEquivalent: "")
     }
-    func group(_ title: String) -> NSMenu {
-        let item = addItem(withTitle: title, action: nil, keyEquivalent: "")
-        let child = NSMenu(title: title)
-        child.showsStateColumn = false
-        item.submenu = child
-        return child
-    }
 }
 
 private final class MenuVolumeSliderCell: NSSliderCell {
@@ -276,32 +270,60 @@ final class AudioControls: NSObject {
         control.view = VolumeMenuView(volume: volume)
         menu.addItem(control)
         if !volume.canSet { menu.detail(localized("出力機器側で音量調整")) }
+        let accessories = bluetooth.pairedAccessories
+        let audioDevices = accessories.filter { $0.deviceClassMajor == kBluetoothDeviceClassMajorAudio }
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: localized("出力先")))
-        addDevices(to: menu, scope: AudioRouting.output)
+        addDevices(to: menu, scope: AudioRouting.output, bluetoothDevices: audioDevices)
         menu.addItem(.separator())
-        addDevices(to: menu.group(localized("入力先")), scope: AudioRouting.input)
-        if bluetooth.enabled { bluetooth.populate(menu.group(localized("Bluetooth機器"))) }
+        menu.addItem(.sectionHeader(title: localized("入力先")))
+        addDevices(to: menu, scope: AudioRouting.input, bluetoothDevices: audioDevices)
+        bluetooth.addOtherDevices(to: menu, devices: accessories.filter {
+            $0.deviceClassMajor == kBluetoothDeviceClassMajorPeripheral
+        })
         menu.addItem(.separator())
         addSystemSettings(to: menu, title: "サウンド設定…", pane: "com.apple.Sound-Settings.extension")
         addSystemSettings(to: menu, title: "Bluetooth設定…", pane: "com.apple.BluetoothSettings")
     }
 
-    private func addDevices(to menu: NSMenu, scope: UInt32) {
+    private func addDevices(to menu: NSMenu, scope: UInt32, bluetoothDevices: [IOBluetoothDevice]) {
         let devices = AudioRouting.devices(scope)
         let current = AudioRouting.current(scope)
+        var pairedByRoute: [AudioRouting.ID: IOBluetoothDevice] = [:]
+        var withoutRoute: [IOBluetoothDevice] = []
+        for device in bluetoothDevices {
+            if let route = BluetoothControls.audioRoute(for: device, among: devices, peers: bluetoothDevices) {
+                pairedByRoute[route] = device
+            } else if BluetoothControls.supportsAudio(device, scope: scope) {
+                withoutRoute.append(device)
+            }
+        }
+
         let initialCount = menu.items.count
         for id in devices {
-            guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
+            let paired = pairedByRoute[id]
+            if let paired, !paired.isConnected() {
+                bluetooth.addAudioDevice(paired, scope: scope, to: menu)
+                continue
+            }
+            guard let name = AudioRouting.string(id, kAudioObjectPropertyName) ?? paired?.nameOrAddress else { continue }
             let item = menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current,
                                        target: self, action: #selector(selectDevice), value: id)
             item.tag = Int(scope)
+            if let paired {
+                bluetooth.addDisconnectAlternate(for: paired, after: item, to: menu)
+            }
+        }
+        for device in withoutRoute {
+            bluetooth.addAudioDevice(device, scope: scope, to: menu)
         }
         if menu.items.count == initialCount { menu.detail(localized("利用可能な機器なし")) }
     }
 
     @objc private func selectDevice(_ item: NSMenuItem) {
-        guard let id = item.representedObject as? UInt32, AudioRouting.select(id, UInt32(item.tag)) else { NSSound.beep(); return }
+        let scope = UInt32(item.tag)
+        guard let id = item.representedObject as? UInt32, AudioRouting.select(id, scope) else { NSSound.beep(); return }
+        bluetooth.cancelPendingSelection(in: scope)
     }
 
     func addSystemSettings(to menu: NSMenu, title: String, pane: String) {
