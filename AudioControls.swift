@@ -301,18 +301,14 @@ final class AudioControls: NSObject {
 
         let initialCount = menu.items.count
         for id in devices {
-            let paired = pairedByRoute[id]
-            if let paired, !paired.isConnected() {
-                bluetooth.addAudioDevice(paired, scope: scope, to: menu)
+            if let paired = pairedByRoute[id] {
+                bluetooth.addAudioDevice(paired, scope: scope, route: id, to: menu)
                 continue
             }
-            guard let name = AudioRouting.string(id, kAudioObjectPropertyName) ?? paired?.nameOrAddress else { continue }
+            guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
             let item = menu.deviceItem(name, symbol: AudioRouting.deviceSymbol(id, scope: scope), selected: id == current,
                                        target: self, action: #selector(selectDevice), value: id)
             item.tag = Int(scope)
-            if let paired {
-                bluetooth.addDisconnectAlternate(for: paired, after: item, to: menu)
-            }
         }
         for device in withoutRoute {
             bluetooth.addAudioDevice(device, scope: scope, to: menu)

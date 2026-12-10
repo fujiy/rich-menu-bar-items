@@ -7,6 +7,8 @@ import Combine
 final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDelegate {
     private struct Operation {
         let token: UUID
+        let device: IOBluetoothDevice
+        weak var menu: NSMenu?
         var scope: UInt32?
     }
 
@@ -14,8 +16,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     @Published private(set) var enabled: Bool
     @Published private(set) var status = ""
     private var manager: CBCentralManager?
-    private var operation: Operation?
-    private var outcome: String?
+    @Published private var operation: Operation?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -28,7 +29,6 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         enabled = value
         defaults.set(value, forKey: "bluetoothControlsEnabled")
         operation = nil
-        outcome = nil
         status = ""
         if value { startManager() }
         else { manager?.delegate = nil; manager = nil }
@@ -60,55 +60,63 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     }
 
     func addOtherDevices(to menu: NSMenu, devices: [IOBluetoothDevice]) {
-        guard enabled else { return }
-        let message = ready ? outcome : (status.isEmpty ? localized("Bluetoothの許可を確認中") : status)
-        guard !devices.isEmpty || message != nil else { return }
+        guard !devices.isEmpty else { return }
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: localized("その他のBluetooth機器")))
-        if let message { menu.detail(message) }
         for device in devices {
-            let connected = device.isConnected()
-            let title = device.nameOrAddress ?? localized("Bluetooth機器")
-            let symbol = Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor)
-            let item = menu.deviceItem(title, symbol: symbol, selected: connected, target: self,
-                                       action: #selector(togglePeripheral), value: device)
-            item.toolTip = localized(connected ? "クリックして切断" : "クリックして接続")
-            if operation != nil { item.action = nil }
+            addDevice(device, to: menu, selected: device.isConnected()) { [weak self, weak menu] in
+                self?.changeConnection(device, disconnect: device.isConnected(), menu: menu)
+            }
         }
     }
 
-    func addAudioDevice(_ device: IOBluetoothDevice, scope: UInt32, to menu: NSMenu) {
+    func addAudioDevice(_ device: IOBluetoothDevice, scope: UInt32, route: AudioRouting.ID? = nil, to menu: NSMenu) {
         let connected = device.isConnected()
+        let selected = connected && route == AudioRouting.current(scope)
+        let subtitle = connected ? nil : localized("未接続")
+        let disconnect: (() -> Void)? = connected ? { [weak self, weak menu] in
+            self?.changeConnection(device, disconnect: true, menu: menu)
+        } : nil
+        addDevice(device, to: menu, selected: selected, subtitle: subtitle, disconnect: disconnect) { [weak self, weak menu] in
+            guard let self else { return }
+            if device.isConnected(), let route {
+                if route == AudioRouting.current(scope) {
+                    self.changeConnection(device, disconnect: true, menu: menu)
+                } else {
+                    if AudioRouting.select(route, scope) { self.cancelPendingSelection(in: scope) }
+                    else { NSSound.beep() }
+                    menu?.cancelTracking()
+                }
+            } else {
+                self.changeConnection(device, disconnect: false, selectIn: scope, menu: menu)
+            }
+        }
+    }
+
+    private func addDevice(_ device: IOBluetoothDevice, to menu: NSMenu, selected: Bool, subtitle: String? = nil,
+                           disconnect: (() -> Void)? = nil, action: @escaping () -> Void) {
         let title = device.nameOrAddress ?? localized("Bluetooth機器")
         let symbol = Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor)
-        let item = menu.deviceItem(title, symbol: symbol, selected: false, target: self,
-                                   action: #selector(connectAudio), value: device)
-        let detail = localized(connected ? "接続済み・現在利用できません" : "未接続")
-        if #available(macOS 14.4, *) {
-            item.subtitle = detail
-        } else {
-            item.title = "\(title) · \(detail)"
-        }
-        item.tag = Int(scope)
-        if operation != nil { item.action = nil }
-        if connected {
-            addDisconnectAlternate(for: device, after: item, to: menu)
-        } else {
-            item.toolTip = localized("クリックして接続")
+        let item = menu.deviceItem(title, symbol: symbol, selected: selected, target: self,
+                                   action: #selector(BluetoothMenuRow.activate), value: device)
+        let row = BluetoothMenuRow(item: item, subtitle: subtitle, battery: Self.batteryLevel(for: device),
+                                   action: action, disconnect: disconnect)
+        item.view = row
+        item.target = row
+        row.operationObservation = $operation.sink { [weak row] operation in
+            row?.updateOperation(busy: operation?.device == device, enabled: operation == nil)
         }
     }
 
-    func addDisconnectAlternate(for device: IOBluetoothDevice, after item: NSMenuItem, to menu: NSMenu) {
-        guard device.isConnected() else { return }
-        let name = device.nameOrAddress ?? item.title
-        item.toolTip = localized("Optionキーを押すと切断できます")
-        let alternate = menu.command(localized("%@ を切断", name), target: self,
-                                     action: #selector(disconnectAudio), value: device)
-        alternate.image = item.image
-        if #available(macOS 27.0, *) { alternate.preferredImageVisibility = .visible }
-        alternate.keyEquivalentModifierMask = [.option]
-        alternate.isAlternate = true
-        if operation != nil { alternate.action = nil }
+    private static func batteryLevel(for device: IOBluetoothDevice) -> Int? {
+        guard device.isConnected() else { return nil }
+        // The public device API has no battery accessor. Only read values available on this OS.
+        for key in ["batteryPercentSingle", "batteryPercentCombined"] {
+            guard device.responds(to: NSSelectorFromString(key)),
+                  let level = device.value(forKey: key) as? NSNumber, (1...100).contains(level.intValue) else { continue }
+            return level.intValue
+        }
+        return nil
     }
 
     static func supportsAudio(_ device: IOBluetoothDevice, scope: UInt32) -> Bool {
@@ -175,31 +183,14 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         return "antenna.radiowaves.left.and.right"
     }
 
-    @objc private func togglePeripheral(_ sender: NSMenuItem) {
-        guard let device = sender.representedObject as? IOBluetoothDevice else { return }
-        changeConnection(device, disconnect: device.isConnected())
-    }
-
-    @objc private func connectAudio(_ sender: NSMenuItem) {
-        guard let device = sender.representedObject as? IOBluetoothDevice else { return }
-        changeConnection(device, disconnect: false, selectIn: UInt32(sender.tag))
-    }
-
-    @objc private func disconnectAudio(_ sender: NSMenuItem) {
-        guard let device = sender.representedObject as? IOBluetoothDevice else { return }
-        changeConnection(device, disconnect: true)
-    }
-
     func cancelPendingSelection(in scope: UInt32) {
         if operation?.scope == scope { operation?.scope = nil }
     }
 
-    private func changeConnection(_ device: IOBluetoothDevice, disconnect: Bool, selectIn scope: UInt32? = nil) {
+    private func changeConnection(_ device: IOBluetoothDevice, disconnect: Bool, selectIn scope: UInt32? = nil, menu: NSMenu?) {
         guard ready, operation == nil else { return }
         let token = UUID()
-        operation = Operation(token: token, scope: scope)
-        let name = device.nameOrAddress ?? localized("Bluetooth機器")
-        outcome = localized(disconnect ? "%@ を切断中…" : "%@ に接続中…", name)
+        operation = Operation(token: token, device: device, menu: menu, scope: scope)
         // Both IOBluetooth calls can block until the remote device replies.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result: IOReturn
@@ -208,14 +199,14 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
             } else {
                 result = disconnect ? device.closeConnection() : device.openConnection()
             }
-            DispatchQueue.main.async { [weak self] in
+            RunLoop.main.perform(inModes: [.default, .eventTracking]) { [weak self] in
                 guard let self, self.operation?.token == token else { return }
                 guard self.ready, result == kIOReturnSuccess || device.isConnected() != disconnect else {
-                    self.finish(localized("機器を操作できませんでした：%@", name))
+                    self.finish(success: false)
                     return
                 }
                 guard let scope = self.operation?.scope else {
-                    self.finish(nil)
+                    self.finish(success: true)
                     return
                 }
                 self.selectWhenAvailable(device, scope: scope, token: token, deadline: .now() + 10)
@@ -225,23 +216,25 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
 
     private func selectWhenAvailable(_ device: IOBluetoothDevice, scope: UInt32, token: UUID, deadline: DispatchTime) {
         guard operation?.token == token else { return }
-        guard operation?.scope == scope else { finish(nil); return }
-        guard ready, device.isConnected() else { finish(localized("接続が解除されました")); return }
+        guard operation?.scope == scope else { finish(success: true); return }
+        guard ready, device.isConnected() else { finish(success: false); return }
         if let id = Self.audioRoute(for: device, among: AudioRouting.devices(scope), peers: pairedAccessories) {
-            let failure = scope == AudioRouting.input ? "入力先を変更できませんでした" : "出力先を変更できませんでした"
-            finish(AudioRouting.select(id, scope) ? nil : localized(failure))
+            finish(success: AudioRouting.select(id, scope))
         } else if DispatchTime.now() < deadline {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            let timer = Timer(timeInterval: 0.3, repeats: false) { [weak self] _ in
                 self?.selectWhenAvailable(device, scope: scope, token: token, deadline: deadline)
             }
+            RunLoop.main.add(timer, forMode: .default)
+            RunLoop.main.add(timer, forMode: .eventTracking)
         } else {
-            finish(localized(scope == AudioRouting.input ? "接続済み・音声入力は利用できません" : "接続済み・音声出力は利用できません"))
+            finish(success: false)
         }
     }
 
-    private func finish(_ message: String?) {
-        outcome = message
+    private func finish(success: Bool) {
+        let menu = operation?.menu
         operation = nil
-        if message != nil { NSSound.beep() }
+        menu?.cancelTracking()
+        if !success { NSSound.beep() }
     }
 }
