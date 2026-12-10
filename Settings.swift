@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var prefs: Preferences
+    @ObservedObject var bluetooth: BluetoothControls
     @State private var selection = "共通設定"
     @State private var screens = NSScreen.screens
 
@@ -31,6 +32,20 @@ struct SettingsView: View {
                 Text(localized(selection)).font(.title2.bold()).padding(.horizontal,20).padding(.top,18)
                 Form {
                     if let w = Widget(rawValue:selection) {
+                        if w == .sound {
+                            Section("Bluetooth") {
+                                Toggle(localized("Bluetooth機器の接続操作"), isOn: Binding(
+                                    get: { bluetooth.enabled }, set: { bluetooth.setEnabled($0) }))
+                                Text(localized("有効にするとBluetoothへのアクセスを求めます。"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if bluetooth.enabled && !bluetooth.status.isEmpty {
+                                    Text(bluetooth.status)
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth") {
+                                        Link(localized("プライバシー設定…"), destination: url)
+                                    }
+                                }
+                            }
+                        }
                         if w == .clock {
                             Section {
                                 Toggle(localized("秒を表示"),isOn:$prefs.seconds)

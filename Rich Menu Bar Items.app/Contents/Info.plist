@@ -8,5 +8,6 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Connect and disconnect paired Bluetooth devices from the Sound menu.</string>
 <key>LSUIElement</key><true/>
 </dict></plist>

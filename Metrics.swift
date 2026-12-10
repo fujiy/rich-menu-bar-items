@@ -25,6 +25,7 @@ struct Reading {
     var level: Double? = nil
     var symbol: String? = nil
     var accessorySymbol: String? = nil
+    var chargeMinutes: Int? = nil
 }
 private func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
 private func rate(_ bytes: Double) -> String {
@@ -162,27 +163,20 @@ final class Sampler {
             let fraction = current/max
             let ac = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             let charging = d[kIOPSIsChargingKey] as? Bool == true
+            let charged = d[kIOPSIsChargedKey] as? Bool == true
+            let state = charging ? "充電中" : ac ? (charged ? "充電完了" : "電源接続・充電停止中") : "バッテリー駆動"
             let step = Int((fraction*4).rounded())*25
-            return Reading(value: percent(fraction), detail: charging ? localized("充電中") : ac ? localized("電源接続・充電停止中") : localized("バッテリー駆動"), level: fraction, symbol: "battery.\(step)percent", accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil)
+            let minutes = d[kIOPSTimeToFullChargeKey] as? Int
+            return Reading(value: percent(fraction), detail: localized(state), level: fraction, symbol: "battery.\(step)percent", accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil)
         }
         return nil
     }
 
     private func sound() -> Reading? {
-        func get<T>(_ device: AudioObjectID, _ key: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ element: UInt32, _ initial: T) -> T? {
-            var addr = AudioObjectPropertyAddress(mSelector: key,mScope: scope,mElement:element)
-            var value = initial, size = UInt32(MemoryLayout<T>.size)
-            let status = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(device, &addr, 0, nil, &size, $0) }
-            return status == noErr ? value : nil
-        }
-        guard let device = get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0, AudioObjectID(0)), device != 0 else { return nil }
-        let scope = kAudioDevicePropertyScopeOutput
-        let muted = get(device,kAudioDevicePropertyMute,scope,0,UInt32(0)) == 1
-        var volume = get(device,kAudioHardwareServiceDeviceProperty_VirtualMainVolume,scope,0,Float32(0))
-        if volume == nil {
-            let channels = [UInt32(1),2].compactMap { get(device,kAudioDevicePropertyVolumeScalar,scope,$0,Float32(0)) }
-            if !channels.isEmpty { volume = channels.reduce(0,+)/Float(channels.count) }
-        }
+        let device = AudioRouting.current(AudioRouting.output)
+        guard device != 0 else { return nil }
+        let state = AudioRouting.Volume(device)
+        let muted = state.muted, volume = state.level
         let v = muted ? 0 : volume.map(Double.init)
         return Reading(value: v.map(percent) ?? "—", detail: muted ? localized("消音") : v.map { localized("volume.detail",percent($0)) } ?? localized("出力機器側で音量調整"), level: v, symbol: muted || v == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
     }

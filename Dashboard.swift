@@ -286,6 +286,7 @@ final class Strip: NSView {
 
 final class Dashboard: NSObject, NSMenuDelegate {
     let prefs: Preferences
+    private let audio: AudioControls
     private let sampler = Sampler()
     private let queue = DispatchQueue(label:"RichMenuBarItems.metrics",qos:.utility)
     private var busy = false
@@ -319,6 +320,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
 
     init(defaults: UserDefaults = UserDefaults(suiteName:"local.dynamicsea.widgets")!) {
         prefs = Preferences(defaults)
+        audio = AudioControls(bluetooth: BluetoothControls(defaults: defaults))
         super.init()
         prefs.reorder = { [weak self] order in self?.applyOrder(order) }
         prefs.changed = { [weak self] in self?.configure() }
@@ -586,7 +588,21 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     private func populate(_ menu: NSMenu, for w: Widget?) {
         menu.removeAllItems()
-        if let w {
+        if w == .sound {
+            audio.populate(menu)
+            menu.addItem(.separator())
+        } else if w == .battery {
+            let r = readings[.battery]
+            menu.addItem(.sectionHeader(title: localized("バッテリー") + "　" + (r?.value ?? "—")))
+            if let r {
+                menu.detail(r.detail)
+                if let minutes = r.chargeMinutes { menu.detail(localized("フル充電まで約%d分", minutes)) }
+            }
+            menu.detail(localized(ProcessInfo.processInfo.isLowPowerModeEnabled ? "低電力モード：オン" : "低電力モード：オフ"))
+            menu.addItem(.separator())
+            audio.addSystemSettings(to: menu, title: "バッテリー設定…", pane: "com.apple.Battery-Settings.extension")
+            menu.addItem(.separator())
+        } else if let w {
             let r = readings[w]
             let info = w == .clock ? timeStrings().1 : [r?.value,r?.detail].compactMap{$0}.joined(separator:"　")
             menu.addItem(withTitle:"\(localized(w.rawValue))　\(info.isEmpty ? "—" : info)",action:nil,keyEquivalent:"")
@@ -606,7 +622,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         if settings == nil {
             let w = NSWindow(contentRect:.zero,styleMask:[.titled,.closable],backing:.buffered,defer:false)
             w.title = localized("設定")
-            w.contentView = NSHostingView(rootView: SettingsView(prefs:prefs))
+            w.contentView = NSHostingView(rootView: SettingsView(prefs:prefs, bluetooth:audio.bluetooth))
             w.setContentSize(NSSize(width:700,height:535))
             w.isReleasedWhenClosed = false
             w.center()

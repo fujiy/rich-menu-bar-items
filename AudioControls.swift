@@ -1,0 +1,202 @@
+import AppKit
+import AudioToolbox
+
+enum AudioRouting {
+    typealias ID = AudioObjectID
+    static let system = ID(kAudioObjectSystemObject)
+    static let global = kAudioObjectPropertyScopeGlobal
+    static let output = kAudioDevicePropertyScopeOutput
+    static let input = kAudioDevicePropertyScopeInput
+
+    static func read<T>(_ id: ID, _ key: UInt32, _ initial: T, scope: UInt32 = global, element: UInt32 = 0) -> T? {
+        var address = AudioObjectPropertyAddress(mSelector: key, mScope: scope, mElement: element)
+        var value = initial, size = UInt32(MemoryLayout<T>.size)
+        let result = withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(id, &address, 0, nil, &size, $0) }
+        return result == noErr ? value : nil
+    }
+
+    static func writable(_ id: ID, _ key: UInt32, _ scope: UInt32, _ element: UInt32 = 0) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: key, mScope: scope, mElement: element)
+        var result = DarwinBoolean(false)
+        return AudioObjectIsPropertySettable(id, &address, &result) == noErr && result.boolValue
+    }
+
+    static func write<T>(_ id: ID, _ key: UInt32, _ value: T, scope: UInt32 = global, element: UInt32 = 0) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: key, mScope: scope, mElement: element)
+        return withUnsafePointer(to: value) {
+            AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<T>.size), $0) == noErr
+        }
+    }
+
+    static func ids(_ id: ID, _ key: UInt32, scope: UInt32 = global) -> [ID] {
+        var address = AudioObjectPropertyAddress(mSelector: key, mScope: scope, mElement: 0)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var values = [ID](repeating: 0, count: Int(size) / MemoryLayout<ID>.stride)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &values) == noErr else { return [] }
+        return Array(values.prefix(Int(size) / MemoryLayout<ID>.stride))
+    }
+
+    static func string(_ id: ID, _ key: UInt32) -> String? {
+        guard let reference = read(id, key, Optional<Unmanaged<CFString>>.none) else { return nil }
+        return reference?.takeRetainedValue() as String?
+    }
+
+    static func selector(_ scope: UInt32) -> UInt32 {
+        scope == input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice
+    }
+    static func current(_ scope: UInt32) -> ID {
+        read(system, selector(scope), ID(0)) ?? 0
+    }
+    static func devices(_ scope: UInt32) -> [ID] {
+        ids(system, kAudioHardwarePropertyDevices).filter {
+            read($0, kAudioDevicePropertyDeviceCanBeDefaultDevice, UInt32(0), scope: scope) == 1
+        }
+    }
+    static func select(_ id: ID, _ scope: UInt32) -> Bool {
+        write(system, selector(scope), id)
+    }
+
+    struct Volume {
+        let device: ID
+        let key: UInt32
+        let elements: [UInt32]
+        let level: Float?
+        let muted: Bool
+        var canSet: Bool { !elements.isEmpty && elements.allSatisfy { writable(device, key, output, $0) } }
+        var canMute: Bool { writable(device, kAudioDevicePropertyMute, output) }
+
+        init(_ id: ID) {
+            device = id
+            muted = read(id, kAudioDevicePropertyMute, UInt32(0), scope: output) == 1
+            for property in [kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyVolumeScalar] {
+                if let value = read(id, property, Float(0), scope: output) {
+                    key = property; elements = [0]; level = value
+                    return
+                }
+            }
+            key = kAudioDevicePropertyVolumeScalar
+            let channels = [UInt32(1), 2].compactMap { channel in
+                read(id, kAudioDevicePropertyVolumeScalar, Float(0), scope: output, element: channel).map { (channel, $0) }
+            }
+            elements = channels.map { $0.0 }
+            level = channels.isEmpty ? nil : channels.reduce(0) { $0 + $1.1 } / Float(channels.count)
+        }
+
+        func set(_ value: Float) -> Bool {
+            guard device == current(output), canSet else { return false }
+            for element in elements {
+                guard write(device, key, value, scope: output, element: element) else { return false }
+            }
+            return !muted || value == 0 || !canMute || setMuted(false)
+        }
+
+        func setMuted(_ mute: Bool) -> Bool {
+            device == current(output) && write(device, kAudioDevicePropertyMute, UInt32(mute ? 1 : 0), scope: output)
+        }
+    }
+}
+
+extension NSMenu {
+    @discardableResult
+    func command(_ title: String, target: AnyObject, action: Selector, value: Any? = nil, icon: String? = nil) -> NSMenuItem {
+        let item = addItem(withTitle: title, action: action, keyEquivalent: "")
+        item.target = target
+        item.representedObject = value
+        if let icon { item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+        return item
+    }
+    func detail(_ title: String) {
+        addItem(withTitle: title, action: nil, keyEquivalent: "")
+    }
+    func group(_ title: String) -> NSMenu {
+        let item = addItem(withTitle: title, action: nil, keyEquivalent: "")
+        let child = NSMenu(title: title)
+        item.submenu = child
+        return child
+    }
+}
+
+final class AudioControls: NSObject {
+    let bluetooth: BluetoothControls
+    init(bluetooth: BluetoothControls) { self.bluetooth = bluetooth }
+
+    func populate(_ menu: NSMenu) {
+        let output = AudioRouting.current(AudioRouting.output)
+        let volume = AudioRouting.Volume(output)
+        menu.addItem(.sectionHeader(title: localized("サウンド")))
+        let row = NSStackView()
+        row.frame = NSRect(x: 0, y: 0, width: 252, height: 32)
+        row.edgeInsets = NSEdgeInsets(top: 2, left: 14, bottom: 2, right: 16)
+        row.autoresizingMask = [.width]
+        row.spacing = 8
+        let mute = NSButton(image: NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", accessibilityDescription: localized("消音"))!, target: self, action: #selector(toggleMute))
+        mute.isBordered = false
+        mute.tag = Int(output)
+        mute.isEnabled = volume.canMute
+        mute.setAccessibilityLabel(localized("消音"))
+        let slider = NSSlider(value: volume.muted ? 0 : Double(volume.level ?? 0), minValue: 0, maxValue: 1, target: self, action: #selector(changeVolume))
+        slider.tag = Int(output)
+        slider.isContinuous = true
+        slider.isEnabled = volume.canSet
+        slider.setAccessibilityLabel(localized("音量"))
+        row.addArrangedSubview(mute)
+        row.addArrangedSubview(slider)
+        let control = NSMenuItem()
+        control.view = row
+        menu.addItem(control)
+        if !volume.canSet { menu.detail(localized("出力機器側で音量調整")) }
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: localized("出力先")))
+        addDevices(to: menu, scope: AudioRouting.output)
+        addDevices(to: menu.group(localized("入力先")), scope: AudioRouting.input)
+        if bluetooth.enabled { bluetooth.populate(menu.group(localized("Bluetooth機器"))) }
+        menu.addItem(.separator())
+        addSystemSettings(to: menu, title: "サウンド設定…", pane: "com.apple.Sound-Settings.extension")
+        addSystemSettings(to: menu, title: "Bluetooth設定…", pane: "com.apple.BluetoothSettings")
+    }
+
+    private func addDevices(to menu: NSMenu, scope: UInt32) {
+        let devices = AudioRouting.devices(scope)
+        let current = AudioRouting.current(scope)
+        let initialCount = menu.items.count
+        for id in devices {
+            guard let name = AudioRouting.string(id, kAudioObjectPropertyName) else { continue }
+            let item = menu.command(name, target: self, action: #selector(selectDevice), value: id)
+            item.tag = Int(scope)
+            item.state = id == current ? .on : .off
+        }
+        if menu.items.count == initialCount { menu.detail(localized("利用可能な機器なし")) }
+    }
+
+    @objc private func selectDevice(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? UInt32, AudioRouting.select(id, UInt32(item.tag)) else { NSSound.beep(); return }
+    }
+    @objc private func changeVolume(_ sender: NSSlider) {
+        let volume = AudioRouting.Volume(UInt32(sender.tag))
+        if !volume.set(sender.floatValue) { sender.doubleValue = Double(volume.level ?? 0); NSSound.beep() }
+        if let mute = (sender.superview as? NSStackView)?.arrangedSubviews.first as? NSButton {
+            updateRow(mute)
+        }
+    }
+    private func updateRow(_ button: NSButton) {
+        let volume = AudioRouting.Volume(UInt32(button.tag))
+        button.image = NSImage(systemSymbolName: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", accessibilityDescription: localized("消音"))
+        if let slider = (button.superview as? NSStackView)?.arrangedSubviews.last as? NSSlider {
+            slider.doubleValue = volume.muted ? 0 : Double(volume.level ?? 0)
+        }
+    }
+    @objc private func toggleMute(_ sender: NSButton) {
+        let volume = AudioRouting.Volume(UInt32(sender.tag))
+        if !volume.setMuted(!volume.muted) { NSSound.beep() }
+        updateRow(sender)
+    }
+
+    func addSystemSettings(to menu: NSMenu, title: String, pane: String) {
+        menu.command(localized(title), target: self, action: #selector(openSettings), value: pane)
+    }
+    @objc private func openSettings(_ sender: NSMenuItem) {
+        guard let pane = sender.representedObject as? String, let url = URL(string: "x-apple.systempreferences:" + pane) else { return }
+        NSWorkspace.shared.open(url)
+    }
+}

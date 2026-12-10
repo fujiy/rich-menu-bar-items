@@ -4,11 +4,29 @@
 <dict>
 	<key>files</key>
 	<dict>
+		<key>Resources/en.lproj/InfoPlist.strings</key>
+		<dict>
+			<key>hash</key>
+			<data>
+			2ppkIlnRsKGOibLQNUcGNpAzD10=
+			</data>
+			<key>optional</key>
+			<true/>
+		</dict>
 		<key>Resources/en.lproj/Localizable.strings</key>
 		<dict>
 			<key>hash</key>
 			<data>
-			lVMslFpnV5YA2Rb2mFqCCCnHFYc=
+			f4zr0N4d4TqxTCuCkxP3bWLU8zo=
+			</data>
+			<key>optional</key>
+			<true/>
+		</dict>
+		<key>Resources/ja.lproj/InfoPlist.strings</key>
+		<dict>
+			<key>hash</key>
+			<data>
+			1THeTlbFWO4WaQzBsD3UJPStA8w=
 			</data>
 			<key>optional</key>
 			<true/>
@@ -17,7 +35,7 @@
 		<dict>
 			<key>hash</key>
 			<data>
-			YsA1tVj+jUL/H31XdyKRvR6KYUs=
+			WQIaIyA7lNMhakCco2YvgGAejQ4=
 			</data>
 			<key>optional</key>
 			<true/>
@@ -25,11 +43,29 @@
 	</dict>
 	<key>files2</key>
 	<dict>
+		<key>Resources/en.lproj/InfoPlist.strings</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			EIwMIcM/dsDWV8CpEFb07kFocRsPjd9yqitztzmvmX4=
+			</data>
+			<key>optional</key>
+			<true/>
+		</dict>
 		<key>Resources/en.lproj/Localizable.strings</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Lqxk1WHAzhs2nY5URo2MVOZRWrRcWq3FPRBiXlOWANA=
+			u9E5sd9tILaA2WZsdDPpRLWor0Q04vl9WTon6pbTpSA=
+			</data>
+			<key>optional</key>
+			<true/>
+		</dict>
+		<key>Resources/ja.lproj/InfoPlist.strings</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			TBIXm894lMoy7j4OJemLc2J5y9kbjbxXOWBptHdPLkM=
 			</data>
 			<key>optional</key>
 			<true/>
@@ -38,7 +74,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			s2NRCXUZ8u62Jr/7t4OQRf9f6dx1l1hjvSu0aJae1DM=
+			oxdfb0FFaJmRb+7u3K55LFeuAYqQs88EqYgIgKVZO9Q=
 			</data>
 			<key>optional</key>
 			<true/>
