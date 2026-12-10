@@ -3,8 +3,20 @@ import AudioToolbox
 import CoreBluetooth
 import IOBluetooth
 import Combine
+import Darwin
 
 final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDelegate {
+    // IOBluetooth links these functions, but they are absent from its public headers.
+    private typealias ReadPower = @convention(c) () -> Int32
+    private typealias WritePower = @convention(c) (Int32) -> Void
+    private static let powerAPI: (read: ReadPower, write: WritePower)? = {
+        guard let handle = dlopen(nil, RTLD_LAZY) else { return nil }
+        defer { dlclose(handle) }
+        guard let read = dlsym(handle, "IOBluetoothPreferenceGetControllerPowerState"),
+              let write = dlsym(handle, "IOBluetoothPreferenceSetControllerPowerState") else { return nil }
+        return (unsafeBitCast(read, to: ReadPower.self), unsafeBitCast(write, to: WritePower.self))
+    }()
+
     private struct Operation {
         let token: UUID
         let device: IOBluetoothDevice
@@ -17,6 +29,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     @Published private(set) var status = ""
     private var manager: CBCentralManager?
     @Published private var operation: Operation?
+    private var changingPower = false
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -59,6 +72,45 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
             .sorted { ($0.nameOrAddress ?? "").localizedStandardCompare($1.nameOrAddress ?? "") == .orderedAscending }
     }
 
+    func addPowerSwitch(to menu: NSMenu) {
+        guard let power = Self.powerAPI?.read(), power == 0 || power == 1 else { return }
+        let title = NSTextField(labelWithString: "Bluetooth")
+        title.font = .boldSystemFont(ofSize: 13)
+        let toggle = NSSwitch()
+        toggle.state = power == 1 ? .on : .off
+        toggle.target = self
+        toggle.action = #selector(setPower)
+        toggle.isEnabled = !changingPower && operation == nil
+        toggle.setContentHuggingPriority(.required, for: .horizontal)
+        toggle.setAccessibilityLabel("Bluetooth")
+
+        let row = NSStackView(views: [title, toggle])
+        row.frame = NSRect(x: 0, y: 0, width: 286, height: 34)
+        row.autoresizingMask = [.width]
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
+        row.alignment = .centerY
+        row.distribution = .fill
+        title.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let item = NSMenuItem()
+        item.view = row
+        menu.addItem(.separator())
+        menu.addItem(item)
+    }
+
+    @objc private func setPower(_ sender: NSSwitch) {
+        guard let api = Self.powerAPI, !changingPower, operation == nil else { return }
+        let power: Int32 = sender.state == .on ? 1 : 0
+        changingPower = true
+        sender.enclosingMenuItem?.menu?.cancelTracking()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            api.write(power)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.changingPower = false
+                if api.read() != power { NSSound.beep() }
+            }
+        }
+    }
+
     func addOtherDevices(to menu: NSMenu, devices: [IOBluetoothDevice]) {
         guard !devices.isEmpty else { return }
         menu.addItem(.separator())
@@ -73,11 +125,10 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     func addAudioDevice(_ device: IOBluetoothDevice, scope: UInt32, route: AudioRouting.ID? = nil, to menu: NSMenu) {
         let connected = device.isConnected()
         let selected = connected && route == AudioRouting.current(scope)
-        let subtitle = connected ? nil : localized("未接続")
         let disconnect: (() -> Void)? = connected ? { [weak self, weak menu] in
             self?.changeConnection(device, disconnect: true, menu: menu)
         } : nil
-        addDevice(device, to: menu, selected: selected, subtitle: subtitle, disconnect: disconnect) { [weak self, weak menu] in
+        addDevice(device, to: menu, selected: selected, disconnect: disconnect) { [weak self, weak menu] in
             guard let self else { return }
             if device.isConnected(), let route {
                 if route == AudioRouting.current(scope) {
@@ -93,11 +144,11 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
         }
     }
 
-    private func addDevice(_ device: IOBluetoothDevice, to menu: NSMenu, selected: Bool, subtitle: String? = nil,
+    private func addDevice(_ device: IOBluetoothDevice, to menu: NSMenu, selected: Bool,
                            disconnect: (() -> Void)? = nil, action: @escaping () -> Void) {
         let title = device.nameOrAddress ?? localized("Bluetooth機器")
         let symbol = Self.deviceSymbol(major: device.deviceClassMajor, minor: device.deviceClassMinor)
-        let row = menu.deviceItem(title, symbol: symbol, selected: selected, subtitle: subtitle,
+        let row = menu.deviceItem(title, symbol: symbol, selected: selected, connected: device.isConnected(),
                                   battery: Self.batteryLevel(for: device), disconnect: disconnect, action: action)
         row.operationObservation = $operation.sink { [weak row] operation in
             row?.updateOperation(busy: operation?.device == device, enabled: operation == nil)
@@ -184,7 +235,7 @@ final class BluetoothControls: NSObject, ObservableObject, CBCentralManagerDeleg
     }
 
     private func changeConnection(_ device: IOBluetoothDevice, disconnect: Bool, selectIn scope: UInt32? = nil, menu: NSMenu?) {
-        guard ready, operation == nil else { return }
+        guard ready, !changingPower, operation == nil else { return }
         let token = UUID()
         operation = Operation(token: token, device: device, menu: menu, scope: scope)
         // Both IOBluetooth calls can block until the remote device replies.

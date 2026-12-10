@@ -4,18 +4,16 @@ import Combine
 final class SoundDeviceMenuRow: NSButton {
     private let performPrimaryAction: () -> Void
     private let performDisconnect: (() -> Void)?
-    private let connectionStatus: NSTextField?
     private let icon = NSImageView()
     private let spinner = NSProgressIndicator()
     private var hovered = false
     private var busy = false
     var operationObservation: AnyCancellable?
 
-    init(item: NSMenuItem, subtitle: String?, battery: Int?, action: @escaping () -> Void, disconnect: (() -> Void)?) {
+    init(item: NSMenuItem, connected: Bool, battery: Int?, action: @escaping () -> Void, disconnect: (() -> Void)?) {
         performPrimaryAction = action
         performDisconnect = disconnect
-        connectionStatus = subtitle.map { NSTextField(labelWithString: $0) }
-        super.init(frame: NSRect(x: 0, y: 0, width: 286, height: subtitle == nil ? 28 : 38))
+        super.init(frame: NSRect(x: 0, y: 0, width: 286, height: 28))
         autoresizingMask = [.width]
         isBordered = false
         focusRingType = .none
@@ -37,19 +35,12 @@ final class SoundDeviceMenuRow: NSButton {
 
         let name = NSTextField(labelWithString: item.title)
         name.font = .menuFont(ofSize: 0)
+        name.textColor = connected ? .labelColor : .secondaryLabelColor
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let labels = NSStackView(views: [name])
-        labels.orientation = .vertical
-        labels.alignment = .leading
-        labels.spacing = 0
-        if let status = connectionStatus {
-            status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            status.textColor = .secondaryLabelColor
-            labels.addArrangedSubview(status)
-        }
-
-        let contents = NSStackView(views: [badge, labels])
+        name.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let contents = NSStackView(views: [badge, name])
+        contents.distribution = .fill
         contents.alignment = .centerY
         contents.spacing = 8
         if let battery {
@@ -64,8 +55,8 @@ final class SoundDeviceMenuRow: NSButton {
             reading.setHuggingPriority(.required, for: .horizontal)
             contents.addArrangedSubview(reading)
             setAccessibilityValue(percent.stringValue)
-        } else if let subtitle {
-            setAccessibilityValue(subtitle)
+        } else if !connected {
+            setAccessibilityValue(localized("未接続"))
         }
         addSubview(contents)
         contents.translatesAutoresizingMaskIntoConstraints = false
@@ -127,7 +118,6 @@ final class SoundDeviceMenuRow: NSButton {
     private func updateSpinner() {
         icon.isHidden = busy
         spinner.isHidden = !busy
-        connectionStatus?.isHidden = busy
         if busy && window != nil { spinner.startAnimation(nil) }
         else { spinner.stopAnimation(nil) }
     }

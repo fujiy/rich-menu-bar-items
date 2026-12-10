@@ -133,7 +133,7 @@ extension NSMenu {
         return item
     }
     @discardableResult
-    func deviceItem(_ title: String, symbol: String, selected: Bool, subtitle: String? = nil, battery: Int? = nil,
+    func deviceItem(_ title: String, symbol: String, selected: Bool, connected: Bool = true, battery: Int? = nil,
                     disconnect: (() -> Void)? = nil, action: @escaping () -> Void) -> SoundDeviceMenuRow {
         let item = NSMenuItem(title: title, action: #selector(SoundDeviceMenuRow.activate), keyEquivalent: "")
         item.setAccessibilityValue(NSNumber(value: selected))
@@ -154,7 +154,7 @@ extension NSMenu {
             }
             return true
         }
-        let row = SoundDeviceMenuRow(item: item, subtitle: subtitle, battery: battery, action: action, disconnect: disconnect)
+        let row = SoundDeviceMenuRow(item: item, connected: connected, battery: battery, action: action, disconnect: disconnect)
         item.view = row
         item.target = row
         addItem(item)
@@ -283,6 +283,7 @@ final class AudioControls: NSObject {
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: localized("入力先")))
         addDevices(to: menu, scope: AudioRouting.input, bluetoothDevices: audioDevices)
+        bluetooth.addPowerSwitch(to: menu)
         bluetooth.addOtherDevices(to: menu, devices: accessories.filter {
             $0.deviceClassMajor == kBluetoothDeviceClassMajorPeripheral
         })
