@@ -268,7 +268,7 @@ final class Strip: NSView {
 final class Dashboard: NSObject, NSMenuDelegate {
     let prefs: Preferences
     private let sampler = Sampler()
-    private let queue = DispatchQueue(label:"DynamicSea.metrics",qos:.utility)
+    private let queue = DispatchQueue(label:"RichMenuBarItems.metrics",qos:.utility)
     private var busy = false
     private var nextSample = 0.0
     private var selected: Set<Widget> = []

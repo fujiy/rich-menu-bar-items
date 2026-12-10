@@ -44,6 +44,3 @@
 "消音" = "消音";
 "volume.detail" = "出力音量 %@";
 "出力機器側で音量調整" = "出力機器側で音量調整";
-"Local time / UTC" = "現地時刻 / UTC";
-"Click for local time / UTC · Right-click to quit" = "クリックで現地時刻とUTCを切り替え、右クリックで終了";
-"Waiting for a display with an unobscured upper side area." = "画面上部に表示領域があるディスプレイを待っています。";

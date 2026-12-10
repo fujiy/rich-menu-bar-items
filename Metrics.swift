@@ -134,7 +134,7 @@ final class Sampler {
         return transfer(.disk, read, write, source: localized("全ディスク"), labels: (localized("読込"),localized("書込")))
     }
 
-    private let store = SCDynamicStoreCreate(nil, "DynamicSea" as CFString, nil, nil)
+    private let store = SCDynamicStoreCreate(nil, "RichMenuBarItems" as CFString, nil, nil)
     private func network() -> Reading? {
         guard let store else { return nil }
         let name = ["IPv4","IPv6"].compactMap { family in

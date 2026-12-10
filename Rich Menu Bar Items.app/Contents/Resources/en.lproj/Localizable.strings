@@ -44,6 +44,3 @@
 "消音" = "Muted";
 "volume.detail" = "Output volume %@";
 "出力機器側で音量調整" = "Volume controlled by the output device";
-"Local time / UTC" = "Local time / UTC";
-"Click for local time / UTC · Right-click to quit" = "Click to switch between local time and UTC · Right-click to quit";
-"Waiting for a display with an unobscured upper side area." = "Waiting for a display with an unobscured upper side area.";
