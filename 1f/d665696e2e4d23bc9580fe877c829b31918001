@@ -1,0 +1,58 @@
+"Rich Menu Bar Items.app/Contents/_CodeSignature/CodeResources"
+  s_5d49ee55aaece3::t_846d48c1de87ef 11,20,29,38,50,59,68
+  s_5d49ee55aaece3::t_e3e3a255655d75 77
+Dashboard.swift
+  s_5d49ee55aaece3::t_b2f3d50b56d1f8 96-97,279,304-305,432-433,435-436
+  s_5d49ee55aaece3::t_6e69aad2d0ff38 277-278,280,282-303,306-307,309-322,332,431,434,635-640
+  s_5d49ee55aaece3::t_71540d20b9dfd2 641
+BluetoothControls.swift
+  s_5d49ee55aaece3::t_21f6847b3cf10c 8,102
+"Rich Menu Bar Items.app/Contents/Resources/ja.lproj/InfoPlist.strings"
+  s_5d49ee55aaece3::t_399f40a0da9828 2-3
+WiFiControls.swift
+  s_5d49ee55aaece3::t_673540080f66f9 41-44,46-47
+  s_5d49ee55aaece3::t_bae6d061483459 22,28-30,32,200
+  s_5d49ee55aaece3::t_b2f3d50b56d1f8 66
+  s_5d49ee55aaece3::t_21f6847b3cf10c 1-21,23-27,31,33-40,45,48-65,67-155,158-162,178-199,201-213
+  s_5d49ee55aaece3::t_d2ae0154de7bbf 156-157,163-177
+Resources/ja.lproj/InfoPlist.strings
+  s_5d49ee55aaece3::t_0a3d080f0f8adf 2-3
+AudioControls.swift
+  s_5d49ee55aaece3::t_d2ae0154de7bbf 137,157-158
+SoundDeviceMenuRow.swift
+  s_5d49ee55aaece3::t_d2ae0154de7bbf 13,63-70
+Resources/en.lproj/Localizable.strings
+  s_5d49ee55aaece3::t_8f103c7ee9e2b8 15-26
+Makefile
+  s_5d49ee55aaece3::t_21f6847b3cf10c 4
+Resources/en.lproj/InfoPlist.strings
+  s_5d49ee55aaece3::t_0a3d080f0f8adf 2-3
+Info.plist
+  s_5d49ee55aaece3::t_21f6847b3cf10c 12-13
+Resources/ja.lproj/Localizable.strings
+  s_5d49ee55aaece3::t_8f103c7ee9e2b8 15-26
+"Rich Menu Bar Items.app/Contents/Resources/en.lproj/InfoPlist.strings"
+  s_5d49ee55aaece3::t_399f40a0da9828 2-3
+"Rich Menu Bar Items.app/Contents/Info.plist"
+  s_5d49ee55aaece3::t_de0e49a4be595d 12-13
+"Rich Menu Bar Items.app/Contents/Resources/en.lproj/Localizable.strings"
+  s_5d49ee55aaece3::t_c735a6970b1abe 15-26
+"Rich Menu Bar Items.app/Contents/Resources/ja.lproj/Localizable.strings"
+  s_5d49ee55aaece3::t_75bf68670a59b9 15-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1fd665696e2e4d23bc9580fe877c829b31918001",
+  "prompts": {},
+  "sessions": {
+    "s_5d49ee55aaece3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25e78-af68-74f1-8ad5-588d1d0695bb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
