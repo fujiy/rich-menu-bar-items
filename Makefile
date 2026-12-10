@@ -1,7 +1,7 @@
 .PHONY: all
 all: DynamicSea.app/Contents/MacOS/DynamicSea
 
-DynamicSea: main.swift DynamicSea.swift Dashboard.swift Metrics.swift
+DynamicSea: main.swift DynamicSea.swift Dashboard.swift Settings.swift Metrics.swift
 	swiftc -O -module-cache-path /tmp/dynamic-sea-swift-cache $^ -o $@
 
 DynamicSea.app/Contents/MacOS/DynamicSea: DynamicSea Info.plist
