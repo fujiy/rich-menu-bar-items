@@ -294,7 +294,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     fileprivate var history: [Widget:[SamplePoint]] = [:]
     var readings: [Widget:Reading] = [:]
     private struct Anchor {
-        let rightInset: CGFloat
+        let centerInset: CGFloat
         let barHeight: CGFloat
         let appearance: NSAppearance
     }
@@ -305,6 +305,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var panels: [PanelKey:TopPanel] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
     private var items: [Int:NSStatusItem] = [:]
+    private var requestedWidths: [Int:CGFloat] = [:]
     private var slotOrder: [Int] = []
     private var fallback: NSStatusItem?
     private var dragTimer: Timer?
@@ -350,7 +351,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 item.autosaveName = name
                 items[slot] = item
             }
-            if item.length != width { item.length = width }
+            requestedWidths[slot] = width
             item.button?.setAccessibilityLabel(widget.rawValue)
             if item.menu?.title != widget.rawValue {
                 let nativeMenu = menu(for:widget)
@@ -468,10 +469,20 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 let rect = host.convertToScreen(button.convert(button.bounds,to:nil))
                 if abs(rect.width-item.length)<1, let screen = screens.first(where:{ $0.frame.contains(NSPoint(x:rect.midX,y:rect.midY)) && abs($0.frame.maxY-rect.maxY)<48 }),
                    let id = screen.deviceDescription[number] as? CGDirectDisplayID {
+                    // AppKit adds margins outside the button. Count them towards the
+                    // widget width and center the overlay inside the full native slot.
+                    let margin = max(0, host.frame.width - rect.width)
+                    if let width = requestedWidths[slot] {
+                        let length = max(1, width - margin)
+                        if abs(length - item.length) >= 1 {
+                            item.length = length
+                            continue
+                        }
+                    }
                     let key = PanelKey(screen:id,slot:slot)
                     let height = screen.safeAreaInsets.top > 0 ? CGFloat(45) : externalHeight(screen)
-                    let anchor = Anchor(rightInset:screen.frame.maxX-rect.maxX,barHeight:height,appearance:button.effectiveAppearance)
-                    if let previous = anchors[key], abs(previous.rightInset-anchor.rightInset)>0.5 {
+                    let anchor = Anchor(centerInset:screen.frame.maxX-host.frame.midX,barHeight:height,appearance:button.effectiveAppearance)
+                    if let previous = anchors[key], abs(previous.centerInset-anchor.centerInset)>0.5 {
                         // Other menu bars mirror the rearrangement; remeasure them when focused.
                         for other in anchors.keys where other.slot == slot && other.screen != id { anchors.removeValue(forKey:other) }
                     }
@@ -497,7 +508,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 let bar = anchors[key]?.barHeight ?? (screen.safeAreaInsets.top > 0 ? 45 : externalHeight(screen))
                 let height = prefs.fullHeight ? bar : min(bar,45/screen.backingScaleFactor)
                 let width = layout.width(of:widget)
-                let frame = NSRect(x:screen.frame.maxX-anchor.rightInset-width, y:screen.frame.maxY-(bar+height)/2,width:width,height:height)
+                let frame = NSRect(x:screen.frame.maxX-anchor.centerInset-width/2, y:screen.frame.maxY-(bar+height)/2,width:width,height:height)
                 let horizontalAreas = [screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap { $0 }
                 let areas = horizontalAreas.isEmpty ? [screen.frame] : horizontalAreas
                 guard areas.contains(where:{ frame.minX >= $0.minX && frame.maxX <= $0.maxX }) else {
