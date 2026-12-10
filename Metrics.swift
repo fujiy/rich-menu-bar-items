@@ -75,7 +75,7 @@ final class Sampler {
         guard total > 0 else { return nil }
         let parts = [(d[0]+d[3])/total,d[1]/total,d[2]/total]
         let used = 1 - parts[2]
-        return Reading(value: percent(used), detail: "ユーザ \(percent(parts[0]))　システム \(percent(parts[1]))　アイドル \(percent(parts[2]))", parts: parts, level: used)
+        return Reading(value: percent(used), detail: localized("cpu.detail",percent(parts[0]),percent(parts[1]),percent(parts[2])), parts: parts, level: used)
     }
 
     private func registry(_ service: String, property: String) -> [[String: NSNumber]] {
@@ -99,7 +99,7 @@ final class Sampler {
     private func gpu() -> Reading? {
         guard let n = registry("IOAccelerator", property: "PerformanceStatistics").compactMap({ $0["Device Utilization %"]?.doubleValue }).max() else { return nil }
         let use = min(1,max(0,n / 100))
-        return Reading(value: percent(use), detail: "使用中 \(percent(use))　アイドル \(percent(1-use))", parts: [use,1-use], level: use)
+        return Reading(value: percent(use), detail: localized("gpu.detail",percent(use),percent(1-use)), parts: [use,1-use], level: use)
     }
 
     private func memory() -> Reading? {
@@ -115,7 +115,7 @@ final class Sampler {
         let scale = Double(vm_kernel_page_size) / capacity
         let parts = [vm.internal_page_count,vm.wire_count,vm.compressor_page_count].map { Double($0) * scale }
         let use = min(1,parts.reduce(0,+))
-        return Reading(value: percent(use), detail: String(format: "使用中 %.1f / %.1f GB（匿名・固定・圧縮）", use * capacity / 1e9, capacity / 1e9), parts: parts + [1-use], level: use)
+        return Reading(value: percent(use), detail: localized("ram.detail", use * capacity / 1e9, capacity / 1e9), parts: parts + [1-use], level: use)
     }
 
     private func transfer(_ w: Widget, _ a: UInt64, _ b: UInt64, source: String, labels: (String,String)) -> Reading? {
@@ -131,7 +131,7 @@ final class Sampler {
         guard !entries.isEmpty else { return nil }
         let read = entries.reduce(UInt64(0)) { $0 + $1["Bytes (Read)"]!.uint64Value }
         let write = entries.reduce(UInt64(0)) { $0 + $1["Bytes (Write)"]!.uint64Value }
-        return transfer(.disk, read, write, source: "全ディスク", labels: ("読込","書込"))
+        return transfer(.disk, read, write, source: localized("全ディスク"), labels: (localized("読込"),localized("書込")))
     }
 
     private let store = SCDynamicStoreCreate(nil, "DynamicSea" as CFString, nil, nil)
@@ -147,7 +147,7 @@ final class Sampler {
             let i = p.pointee
             guard String(cString: i.ifa_name) == name, i.ifa_addr?.pointee.sa_family == UInt8(AF_LINK), let data = i.ifa_data else { continue }
             let d = data.assumingMemoryBound(to: if_data.self).pointee
-            return transfer(.network, UInt64(d.ifi_ibytes), UInt64(d.ifi_obytes), source: name, labels: ("受信","送信"))
+            return transfer(.network, UInt64(d.ifi_ibytes), UInt64(d.ifi_obytes), source: name, labels: (localized("受信"),localized("送信")))
         }
         return nil
     }
@@ -163,7 +163,7 @@ final class Sampler {
             let ac = d[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue
             let charging = d[kIOPSIsChargingKey] as? Bool == true
             let step = Int((fraction*4).rounded())*25
-            return Reading(value: percent(fraction), detail: charging ? "充電中" : ac ? "電源接続・充電停止中" : "バッテリー駆動", level: fraction, symbol: charging ? "battery.100percent.bolt" : "battery.\(step)percent", accessorySymbol: ac && !charging ? "powerplug.fill" : nil)
+            return Reading(value: percent(fraction), detail: charging ? localized("充電中") : ac ? localized("電源接続・充電停止中") : localized("バッテリー駆動"), level: fraction, symbol: charging ? "battery.100percent.bolt" : "battery.\(step)percent", accessorySymbol: ac && !charging ? "powerplug.fill" : nil)
         }
         return nil
     }
@@ -184,6 +184,6 @@ final class Sampler {
             if !channels.isEmpty { volume = channels.reduce(0,+)/Float(channels.count) }
         }
         let v = muted ? 0 : volume.map(Double.init)
-        return Reading(value: v.map(percent) ?? "—", detail: muted ? "消音" : v.map { "出力音量 " + percent($0) } ?? "出力機器側で音量調整", level: v, symbol: muted || v == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        return Reading(value: v.map(percent) ?? "—", detail: muted ? localized("消音") : v.map { localized("volume.detail",percent($0)) } ?? localized("出力機器側で音量調整"), level: v, symbol: muted || v == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
     }
 }

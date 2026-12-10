@@ -219,7 +219,7 @@ final class Strip: NSView {
                 if let r { pie(r.parts,in:top) } else { text("—",12*scale,top) }
             case .line: history(w,in:top.insetBy(dx:3,dy:2))
             }
-            if secondary { text(w.rawValue,11*scale,lower) }
+            if secondary { text(localized(w.rawValue),11*scale,lower) }
         }
     }
     private func pie(_ parts: [Double], in rect: CGRect) {
@@ -340,8 +340,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 items[slot] = item
             }
             requestedWidths[slot] = width
-            item.button?.setAccessibilityLabel(widget.rawValue)
-            if item.menu?.title != widget.rawValue {
+            item.button?.setAccessibilityLabel(localized(widget.rawValue))
+            if item.menu?.title != localized(widget.rawValue) {
                 let nativeMenu = menu(for:widget)
                 nativeMenu.delegate = self
                 item.menu = nativeMenu
@@ -349,7 +349,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         }
         if items.isEmpty && fallback == nil {
             fallback = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-            fallback?.button?.image = NSImage(systemSymbolName:"gearshape", accessibilityDescription:"Dynamic Sea 設定")
+            fallback?.button?.image = NSImage(systemSymbolName:"gearshape", accessibilityDescription:localized("Dynamic Sea 設定"))
             fallback?.menu = menu(for:nil)
         } else if !items.isEmpty, let fallback {
             NSStatusBar.system.removeStatusItem(fallback)
@@ -398,7 +398,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         panel.hidesOnDeactivate = false
         let strip = Strip(self,profileKey:profileKey)
         panel.contentView = strip
-        strip.toolTip = "クリックで詳細、右クリックで設定"
+        strip.toolTip = localized("クリックで詳細、右クリックで設定")
         return panel
     }
 
@@ -495,7 +495,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 if strip.alphaValue != opacity { strip.alphaValue = opacity }
                 if strip.widget != widget {
                     strip.widget = widget
-                    strip.toolTip = widget.rawValue + " · クリックで詳細、右クリックで設定"
+                    strip.toolTip = localized(widget.rawValue) + " · " + localized("クリックで詳細、右クリックで設定")
                     strip.needsDisplay = true
                 }
                 if panel.ignoresMouseEvents != command { panel.ignoresMouseEvents = command }
@@ -552,35 +552,36 @@ final class Dashboard: NSObject, NSMenuDelegate {
         return (time,formatter.string(from:date))
     }
     func menu(for w: Widget?) -> NSMenu {
-        let menu = NSMenu(title:w?.rawValue ?? "Dynamic Sea")
+        let menu = NSMenu(title:w.map { localized($0.rawValue) } ?? "Dynamic Sea")
         populate(menu, for:w)
         return menu
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
-        populate(menu, for:Widget(rawValue:menu.title))
+        let slot = items.first(where: { $0.value.menu === menu })?.key
+        populate(menu, for:slot.map { prefs.assignments[$0] })
     }
     private func populate(_ menu: NSMenu, for w: Widget?) {
         menu.removeAllItems()
         if let w {
             let r = readings[w]
             let info = w == .clock ? timeStrings().1 : [r?.value,r?.detail].compactMap{$0}.joined(separator:"　")
-            menu.addItem(withTitle:"\(w.rawValue)　\(info.isEmpty ? "—" : info)",action:nil,keyEquivalent:"")
+            menu.addItem(withTitle:"\(localized(w.rawValue))　\(info.isEmpty ? "—" : info)",action:nil,keyEquivalent:"")
             if w == .clock {
-                let item = menu.addItem(withTitle:"UTCで表示",action:#selector(toggleUTC),keyEquivalent:"")
+                let item = menu.addItem(withTitle:localized("UTCで表示"),action:#selector(toggleUTC),keyEquivalent:"")
                 item.target = self
                 item.state = prefs.utc ? .on : .off
             }
             menu.addItem(.separator())
         }
-        menu.addItem(withTitle:"設定…",action:#selector(showSettings),keyEquivalent:",").target = self
-        menu.addItem(withTitle:"Dynamic Seaを終了",action:#selector(quit),keyEquivalent:"q").target = self
+        menu.addItem(withTitle:localized("設定…"),action:#selector(showSettings),keyEquivalent:",").target = self
+        menu.addItem(withTitle:localized("Dynamic Seaを終了"),action:#selector(quit),keyEquivalent:"q").target = self
     }
     @objc private func toggleUTC() { prefs.utc.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc func showSettings() {
         if settings == nil {
             let w = NSWindow(contentRect:.zero,styleMask:[.titled,.closable],backing:.buffered,defer:false)
-            w.title = "Dynamic Sea 設定"
+            w.title = localized("Dynamic Sea 設定")
             w.contentView = NSHostingView(rootView: SettingsView(prefs:prefs))
             w.setContentSize(NSSize(width:700,height:535))
             w.isReleasedWhenClosed = false

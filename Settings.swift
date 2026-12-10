@@ -9,13 +9,13 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             List(selection: $selection) {
-                Label("共通設定", systemImage:"gearshape").tag("共通設定")
-                Section("ウィジェット") {
+                Label(localized("共通設定"), systemImage:"gearshape").tag("共通設定")
+                Section(localized("ウィジェット")) {
                     ForEach(prefs.orderedWidgets) { w in
                         HStack {
-                            Text(w.rawValue)
+                            Text(localized(w.rawValue))
                             Spacer()
-                            Toggle(w.rawValue, isOn: Binding(get: { prefs.enabled.contains(w) }, set: { on in
+                            Toggle(localized(w.rawValue), isOn: Binding(get: { prefs.enabled.contains(w) }, set: { on in
                                 if on { prefs.enabled.insert(w) } else { prefs.enabled.remove(w) }
                             })).labelsHidden().toggleStyle(.switch).controlSize(.mini)
                         }.tag(w.rawValue)
@@ -28,13 +28,13 @@ struct SettingsView: View {
             }.listStyle(.sidebar).frame(width:205)
             Divider()
             VStack(alignment:.leading, spacing:0) {
-                Text(selection).font(.title2.bold()).padding(.horizontal,20).padding(.top,18)
+                Text(localized(selection)).font(.title2.bold()).padding(.horizontal,20).padding(.top,18)
                 Form {
                     if let w = Widget(rawValue:selection) {
                         if w == .clock {
                             Section {
-                                Toggle("秒を表示",isOn:$prefs.seconds)
-                                Toggle("UTCで表示",isOn:$prefs.utc)
+                                Toggle(localized("秒を表示"),isOn:$prefs.seconds)
+                                Toggle(localized("UTCで表示"),isOn:$prefs.utc)
                             }
                         }
                         ForEach(DisplayGroup.allCases,id:\.self) { group in
@@ -42,18 +42,18 @@ struct SettingsView: View {
                                 screenKey:screens.first(where:{ DisplayGroup($0) == group })?.profileKey)
                         }
                     } else {
-                        Section("システム状況") {
-                            Picker("更新間隔",selection:$prefs.interval) {
-                                ForEach([1,2,5,10],id:\.self) { Text("\($0) 秒").tag($0) }
+                        Section(localized("システム状況")) {
+                            Picker(localized("更新間隔"),selection:$prefs.interval) {
+                                ForEach([1,2,5,10],id:\.self) { Text(localized("%d 秒",$0)).tag($0) }
                             }
-                            Picker("履歴の長さ",selection:$prefs.minutes) {
-                                ForEach([1,5,10],id:\.self) { Text("\($0) 分").tag($0) }
+                            Picker(localized("履歴の長さ"),selection:$prefs.minutes) {
+                                ForEach([1,5,10],id:\.self) { Text(localized("%d 分",$0)).tag($0) }
                             }
                         }
-                        Section("メニューバー") {
-                            Picker("高さ",selection:$prefs.fullHeight) {
-                                Text("メニューバー全高").tag(true)
-                                Text("45 物理ピクセル").tag(false)
+                        Section(localized("メニューバー")) {
+                            Picker(localized("高さ"),selection:$prefs.fullHeight) {
+                                Text(localized("メニューバー全高")).tag(true)
+                                Text(localized("45 物理ピクセル")).tag(false)
                             }
                         }
                     }
@@ -81,19 +81,19 @@ private struct DisplayControls: View {
     }
     var body: some View {
         let width = binding(\.widthPercent,fallback:100)
-        Section(group.rawValue) {
-            Toggle("この画面に表示",isOn:binding(\.visible,fallback:true))
-            Toggle("下段の補助情報",isOn:binding(\.auxiliary,fallback:group == .builtin))
+        Section(localized(group.rawValue)) {
+            Toggle(localized("この画面に表示"),isOn:binding(\.visible,fallback:true))
+            Toggle(localized("下段の補助情報"),isOn:binding(\.auxiliary,fallback:group == .builtin))
             if widget == .clock {
                 let size = binding(\.clockSize,fallback:15)
-                Stepper("時刻の文字サイズ　\(size.wrappedValue) pt",value:size,in:10...20)
+                Stepper(localized("時刻の文字サイズ　%d pt",size.wrappedValue),value:size,in:10...20)
             }
             if widget.isMetric {
-                Picker("メイン表示",selection:binding(\.chart,fallback:.value)) {
-                    ForEach(Chart.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                Picker(localized("メイン表示"),selection:binding(\.chart,fallback:.value)) {
+                    ForEach(Chart.allCases,id:\.self) { Text(localized($0.rawValue)).tag($0) }
                 }
             }
-            Stepper("横幅　\(width.wrappedValue)%",value:width,in:85...150,step:5)
+            Stepper(localized("横幅　%d%%",width.wrappedValue),value:width,in:85...150,step:5)
         }
     }
 }

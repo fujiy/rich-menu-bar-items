@@ -24,7 +24,7 @@ panel.hidesOnDeactivate = false
 panel.hasShadow = false
 let clock = ClockView()
 panel.contentView = clock
-clock.toolTip = "Click for local time / UTC · Right-click to quit"
+clock.toolTip = localized("Click for local time / UTC · Right-click to quit")
 
 var targetScreen: NSScreen?
 var yielding = false
@@ -114,9 +114,9 @@ func refreshStatusClock() {
 }
 if statusMode {
     let menu = NSMenu()
-    menu.addItem(withTitle: "Local time / UTC", action: #selector(StatusActions.toggleTimeZone), keyEquivalent: "").target = actions
+    menu.addItem(withTitle: localized("Local time / UTC"), action: #selector(StatusActions.toggleTimeZone), keyEquivalent: "").target = actions
     menu.addItem(.separator())
-    menu.addItem(withTitle: "Quit Dynamic Sea", action: #selector(StatusActions.quit), keyEquivalent: "").target = actions
+    menu.addItem(withTitle: localized("Dynamic Seaを終了"), action: #selector(StatusActions.quit), keyEquivalent: "").target = actions
     item = NSStatusBar.system.statusItem(withLength: 124)
     item?.menu = menu
     refreshStatusClock()
@@ -151,6 +151,6 @@ if probe {
     }
 }
 if targetScreen == nil && !probe && !statusMode {
-    print("Waiting for a display with an unobscured upper side area.")
+    print(localized("Waiting for a display with an unobscured upper side area."))
 }
 app.run()
