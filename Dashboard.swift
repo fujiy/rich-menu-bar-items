@@ -139,6 +139,13 @@ final class Strip: NSView {
         super.init(frame: .zero)
     }
     required init?(coder: NSCoder) { fatalError() }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if trackingAreas.isEmpty {
+            addTrackingArea(NSTrackingArea(rect:.zero, options:[.activeAlways, .mouseEnteredAndExited, .inVisibleRect], owner:self, userInfo:nil))
+        }
+    }
+    override func mouseEntered(with event: NSEvent) { dashboard.watchDrag() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         let x = convert(event.locationInWindow, from: nil).x
@@ -277,6 +284,9 @@ final class Dashboard: NSObject {
     private var panels: [CGDirectDisplayID:TopPanel] = [:]
     private var anchors: [CGDirectDisplayID:Anchor] = [:]
     private(set) var spacer: NSStatusItem!
+    private var dragTimer: Timer?
+    private var dragStart: (panel: TopPanel, mouseX: CGFloat, originX: CGFloat)?
+    private var mouseWasDown = false
     private var settings: NSWindow?
     private var displayKeys: [CGDirectDisplayID:String] = [:]
 
@@ -352,11 +362,49 @@ final class Dashboard: NSObject {
         return panel
     }
 
+    // Poll the cursor only while it is over a strip or during a reorder.
+    // WindowServer handles the native drop. Its slot frame can lag behind the cursor.
+    func watchDrag() {
+        guard dragTimer == nil else { return }
+        mouseWasDown = NSEvent.pressedMouseButtons & 1 != 0
+        let timer = Timer(timeInterval:1.0 / 60, repeats:true) { [weak self] _ in self?.updateDrag() }
+        dragTimer = timer
+        RunLoop.main.add(timer, forMode:.common)
+    }
+
+    private func updateDrag() {
+        let point = NSEvent.mouseLocation
+        let down = NSEvent.pressedMouseButtons & 1 != 0
+        let command = NSEvent.modifierFlags.contains(.command)
+        let hovered = panels.values.first { $0.isVisible && $0.frame.contains(point) }
+        for panel in panels.values where panel.ignoresMouseEvents != command {
+            panel.ignoresMouseEvents = command
+        }
+        if down && !mouseWasDown && command, let panel = hovered {
+            dragStart = (panel, point.x, panel.frame.minX)
+        }
+        mouseWasDown = down
+        if let drag = dragStart {
+            if down && command && drag.panel.isVisible {
+                drag.panel.setFrameOrigin(NSPoint(x:(drag.originX + point.x - drag.mouseX).rounded(),
+                                                  y:drag.panel.frame.minY))
+                return
+            }
+            dragStart = nil
+            position()
+        }
+        if hovered == nil {
+            dragTimer?.invalidate()
+            dragTimer = nil
+        }
+    }
+
     private func position() {
         let screens = NSScreen.screens
         let number = NSDeviceDescriptionKey("NSScreenNumber")
         let connected = Set(screens.compactMap { $0.deviceDescription[number] as? CGDirectDisplayID })
         for id in panels.keys where !connected.contains(id) {
+            if dragStart?.panel === panels[id] { dragStart = nil }
             panels.removeValue(forKey:id)?.orderOut(nil)
             anchors.removeValue(forKey:id)
         }
@@ -385,6 +433,7 @@ final class Dashboard: NSObject {
             let panel = panels[id] ?? makePanel(profileKey:key)
             panels[id] = panel
             if panel.ignoresMouseEvents != passMouseToSpacer { panel.ignoresMouseEvents = passMouseToSpacer }
+            if panel === dragStart?.panel { continue }
             guard let anchor = anchors[id] ?? current else { continue }
             let builtInBand = screen.safeAreaInsets.top > 0
             let bar = anchors[id]?.barHeight ?? (builtInBand ? 45 : externalHeight(screen))
@@ -400,6 +449,7 @@ final class Dashboard: NSObject {
             if panel.frame != frame { panel.setFrame(frame,display:true) }
             if panel.appearance?.name != anchor.appearance.name { panel.appearance = anchor.appearance }
             if !panel.isVisible { panel.orderFrontRegardless() }
+            if frame.contains(NSEvent.mouseLocation) { watchDrag() }
         }
     }
     private func externalHeight(_ screen: NSScreen) -> CGFloat {
