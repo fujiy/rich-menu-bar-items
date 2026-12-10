@@ -182,7 +182,8 @@ final class Strip: NSView {
             return
         }
 
-        let badgeRect = CGRect(x: dest.midX - badge.size.width / 2, y: dest.midY - badge.size.height / 2,
+        let centerX = overlay == "powerplug.fill" ? dest.midX - 1 : dest.midX
+        let badgeRect = CGRect(x: centerX - badge.size.width / 2, y: dest.midY - badge.size.height / 2,
                                width: badge.size.width, height: badge.size.height)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         tinted.draw(in: dest)
