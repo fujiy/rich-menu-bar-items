@@ -173,7 +173,7 @@ final class Strip: NSView {
         let scale = min(rect.width/size.width, rect.height/size.height, 1)
         let dest = NSRect(x:rect.midX-size.width*scale/2,y:rect.midY-size.height*scale/2,width:size.width*scale,height:size.height*scale)
         let tinted = tintedSymbol(image)
-        let badgeScale: CGFloat = overlay == "powerplug.fill" ? 0.66 : 0.78
+        let badgeScale: CGFloat = overlay == "powerplug.fill" ? 0.44 : 0.78
         guard let overlay,
               let badge = NSImage(systemSymbolName: overlay, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: pointSize * scale * badgeScale, weight: .bold)),
