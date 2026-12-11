@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var bluetooth: BluetoothControls
+    unowned let dashboard: Dashboard
     @State private var selection = "共通設定"
 
     var body: some View {
@@ -53,7 +54,7 @@ struct SettingsView: View {
                             }
                         }
                         ForEach(DisplayGroup.allCases,id:\.self) { group in
-                            DisplayControls(prefs:prefs,widget:w,group:group)
+                            DisplayControls(prefs:prefs,widget:w,group:group,dashboard:dashboard)
                         }
                     } else {
                         Section(localized("システム状況")) {
@@ -72,6 +73,7 @@ struct SettingsView: View {
                 }.formStyle(.grouped)
             }
         }.frame(width:700,height:535)
+            .onChange(of:selection) { _, value in dashboard.previewWidget = Widget(rawValue:value) }
     }
 }
 
@@ -79,28 +81,101 @@ private struct DisplayControls: View {
     @ObservedObject var prefs: Preferences
     let widget: Widget
     let group: DisplayGroup
+    unowned let dashboard: Dashboard
 
     private func binding<T>(_ key: WritableKeyPath<WidgetOptions,T?>, fallback: T) -> Binding<T> {
         Binding(get: {
             prefs.options(for:widget,group:group)[keyPath:key] ?? fallback
         }, set: { newValue in
-            var value = prefs.options[group.rawValue]?[widget.rawValue] ?? WidgetOptions()
-            value[keyPath:key] = newValue
-            prefs.options[group.rawValue,default:[:]][widget.rawValue] = value
+            edit { $0[keyPath:key] = newValue }
         })
     }
+
+    private func edit(_ update: (inout WidgetOptions) -> Void) {
+        var value = prefs.options[group.rawValue]?[widget.rawValue] ?? WidgetOptions()
+        update(&value)
+        prefs.options[group.rawValue,default:[:]][widget.rawValue] = value
+    }
+
+    private var options: WidgetOptions { prefs.options(for:widget,group:group) }
+
     var body: some View {
         Section(localized(group.rawValue)) {
-            Toggle(localized("下段の補助情報"),isOn:binding(\.auxiliary,fallback:group == .builtin))
+            if widget.isMetric {
+                styles(secondary:false)
+                styles(secondary:true)
+            } else {
+                Toggle(localized("補助表示"),isOn:binding(\.auxiliary,fallback:group == .builtin))
+            }
+            if options.auxiliary == true {
+                Picker(localized("上下の順序"),selection:binding(\.secondaryAbove,fallback:false)) {
+                    Text(localized("メインが上")).tag(false)
+                    Text(localized("補助が上")).tag(true)
+                }.pickerStyle(.segmented)
+            }
             if widget == .clock {
                 let size = binding(\.clockSize,fallback:15)
                 Stepper(localized("時刻の文字サイズ　%d pt",size.wrappedValue),value:size,in:10...20)
             }
-            if widget.isMetric {
-                Picker(localized("メイン表示"),selection:binding(\.chart,fallback:.value)) {
-                    ForEach(Chart.allCases,id:\.self) { Text(localized($0.rawValue)).tag($0) }
+        }
+    }
+
+    private func styles(secondary: Bool) -> some View {
+        let choices = Chart.available(for:widget).map(Optional.some) + (secondary ? [nil] : [])
+        let selected = secondary ? (options.auxiliary == true ? options.secondaryChart : nil) : options.chart
+        return VStack(alignment:.leading,spacing:8) {
+            Text(localized(secondary ? "補助表示" : "メイン表示"))
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:6) {
+                ForEach(choices,id:\.self) { choice in
+                    let sample = applying(choice, secondary:secondary, to:options)
+                    Button {
+                        edit { $0 = applying(choice, secondary:secondary, to:$0) }
+                    } label: {
+                        VStack(spacing:3) {
+                            StripPreview(dashboard:dashboard,widget:widget,options:sample)
+                                .frame(width:widget.width,height:dashboard.previewHeight(for:group))
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            Text(localized(choice?.rawValue ?? "なし"))
+                                .font(.caption).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth:.infinity)
+                        .padding(.vertical,5)
+                        .background(selected == choice ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.05),
+                                    in:RoundedRectangle(cornerRadius:7))
+                        .overlay {
+                            RoundedRectangle(cornerRadius:7).strokeBorder(selected == choice ? Color.accentColor : .clear)
+                        }
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityAddTraits(selected == choice ? .isSelected : [])
                 }
             }
+        }.padding(.vertical,3)
+    }
+
+    private func applying(_ chart: Chart?, secondary: Bool, to options: WidgetOptions) -> WidgetOptions {
+        var result = options
+        if secondary {
+            result.auxiliary = chart != nil
+            if let chart { result.secondaryChart = chart }
+        } else {
+            result.chart = chart
         }
+        return result
+    }
+}
+
+private struct StripPreview: NSViewRepresentable {
+    unowned let dashboard: Dashboard
+    let widget: Widget
+    let options: WidgetOptions
+
+    func makeNSView(context: Context) -> Strip { dashboard.makePreviewStrip() }
+
+    func updateNSView(_ view: Strip, context: Context) {
+        view.widget = widget
+        view.previewOptions = options
+        view.needsDisplay = true
     }
 }

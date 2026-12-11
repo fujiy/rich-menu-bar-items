@@ -9,6 +9,8 @@ enum Widget: String, CaseIterable, Identifiable, Codable {
     case cpu = "CPU", gpu = "GPU", ram = "RAM", disk = "Disk", network = "Network"
     var id: String { rawValue }
     var isMetric: Bool { [.cpu, .gpu, .ram, .disk, .network].contains(self) }
+    var isTransfer: Bool { self == .disk || self == .network }
+    var showsUtilization: Bool { self == .cpu || self == .gpu || self == .ram }
     var width: CGFloat {
         switch self {
         case .clock: return 72
@@ -57,7 +59,7 @@ enum EnergyMode: Int {
     }
 }
 private func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
-private func rate(_ bytes: Double) -> String {
+func rate(_ bytes: Double) -> String {
     if bytes >= 1e6 { return String(format: "%.1fM/s", bytes / 1e6) }
     return String(format: "%.0fK/s", bytes / 1e3)
 }
