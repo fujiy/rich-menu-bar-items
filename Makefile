@@ -10,3 +10,8 @@ Rich\ Menu\ Bar\ Items.app/Contents/MacOS/RichMenuBarItems: $(SOURCES) Makefile 
 	cp Info.plist "Rich Menu Bar Items.app/Contents/"
 	swiftc -O -module-cache-path /tmp/rich-menu-bar-items-swift-cache $(SOURCES) -o "$@"
 	codesign --force --sign - "Rich Menu Bar Items.app"
+
+.PHONY: test
+test:
+	swiftc -module-cache-path /tmp/rich-menu-bar-items-swift-cache $(filter-out main.swift,$(SOURCES)) Tests/main.swift -o /tmp/rich-menu-bar-items-tests
+	/tmp/rich-menu-bar-items-tests

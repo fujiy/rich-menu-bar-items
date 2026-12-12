@@ -37,6 +37,7 @@ final class Preferences: ObservableObject {
     static let iconSpacingRange = 0...20
     @Published var enabled: Set<Widget> { didSet { save() } }
     @Published var charts: [String:String] { didSet { save() } }
+    @Published var warnings: Bool { didSet { save() } }
     @Published var seconds: Bool { didSet { save() } }
     @Published var showWeekday: Bool { didSet { save() } }
     @Published var utc: Bool { didSet { save() } }
@@ -87,6 +88,7 @@ final class Preferences: ObservableObject {
         let order = (defaults.stringArray(forKey:"sidebarOrder") ?? []).compactMap(Widget.init(rawValue:))
         orderedWidgets = order.count == Widget.allCases.count && Set(order) == Set(Widget.allCases) ? order : initialMapping
         charts = saved["charts"] as? [String:String] ?? [:]
+        warnings = saved["warnings"] as? Bool ?? false
         seconds = saved["seconds"] as? Bool ?? false
         showWeekday = saved["showWeekday"] as? Bool ?? true
         utc = saved["utc"] as? Bool ?? false
@@ -96,7 +98,7 @@ final class Preferences: ObservableObject {
     }
     func chart(_ w: Widget) -> Chart { charts[w.rawValue].flatMap(Chart.init(rawValue:)) ?? .value }
     private func save() {
-        defaults.set(["options":(try? PropertyListEncoder().encode(options)) ?? Data(),"assignments":assignments.map(\.rawValue), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"showWeekday":showWeekday,"utc":utc,"interval":interval,"minutes":minutes,"iconSpacing":iconSpacing], forKey: "widgetPreferences")
+        defaults.set(["warnings":warnings,"options":(try? PropertyListEncoder().encode(options)) ?? Data(),"assignments":assignments.map(\.rawValue), "enabled":enabled.map(\.rawValue),"charts":charts,"seconds":seconds,"showWeekday":showWeekday,"utc":utc,"interval":interval,"minutes":minutes,"iconSpacing":iconSpacing], forKey: "widgetPreferences")
         changed?()
     }
 }
@@ -128,6 +130,7 @@ final class Strip: NSView {
         }
     }
     override func mouseEntered(with event: NSEvent) { dashboard.watchDrag() }
+    override func hitTest(_ point: NSPoint) -> NSView? { detailChart || previewOptions != nil ? nil : super.hitTest(point) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
         if let widget {
@@ -137,12 +140,15 @@ final class Strip: NSView {
         dashboard.showSettings()
     }
     override func rightMouseDown(with event: NSEvent) { dashboard.openSettingsPage(for:widget) }
+    private var inkColor: NSColor {
+        guard !detailChart, dashboard.prefs.warnings, let widget,
+              let warning = dashboard.readings[widget]?.warning else { return .labelColor }
+        return warning.color
+    }
     private func text(_ string: String, _ size: CGFloat, _ rect: CGRect, _ weight: NSFont.Weight = .regular) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-        let attributes: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:NSColor.labelColor]
-        let original = CTLineCreateWithAttributedString(NSAttributedString(string:string,attributes:attributes))
-        let token = CTLineCreateWithAttributedString(NSAttributedString(string:"…",attributes:attributes))
-        let line = CTLineCreateTruncatedLine(original,rect.width,.end,token) ?? original
+        let attributes: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:inkColor]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string:string,attributes:attributes))
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let ink = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
         let backingScale = window?.backingScaleFactor ?? 1
@@ -150,7 +156,10 @@ final class Strip: NSView {
         context.saveGState()
         context.clip(to:rect)
         context.textMatrix = .identity
-        context.textPosition = CGPoint(x:align(rect.midX-ink.midX), y:align(rect.midY-ink.midY))
+        let fit = min(1,rect.width / max(1,ink.width))
+        context.translateBy(x:align(rect.midX-ink.midX*fit),y:align(rect.midY-ink.midY))
+        context.scaleBy(x:fit,y:1)
+        context.textPosition = .zero
         CTLineDraw(line,context)
         context.restoreGState()
     }
@@ -163,7 +172,7 @@ final class Strip: NSView {
     private func tintedSymbol(_ image: NSImage) -> NSImage {
         let tinted = image.copy() as! NSImage
         tinted.lockFocus()
-        NSColor.labelColor.setFill()
+        inkColor.setFill()
         NSRect(origin:.zero,size:image.size).fill(using:.sourceAtop)
         tinted.unlockFocus()
         return tinted
@@ -271,9 +280,9 @@ final class Strip: NSView {
             guard secondary else { return }
             if w == .sound, let v = r?.level {
                 let track = CGRect(x:auxiliary.midX-13,y:auxiliary.midY-2,width:26,height:4)
-                NSColor.labelColor.withAlphaComponent(0.23).setFill()
+                inkColor.withAlphaComponent(0.23).setFill()
                 NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
-                NSColor.labelColor.setFill()
+                inkColor.setFill()
                 NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
             } else { text(r?.value ?? "—", 11*scale, auxiliary) }
         default:
@@ -300,12 +309,12 @@ final class Strip: NSView {
                 let context = NSGraphicsContext.current?.cgContext
                 context?.saveGState()
                 if let speed, speed < 1000 { context?.setAlpha(0.55) }
-                metricText("\(arrow) \(value)",size,line,.medium)
+                metricText("\(arrow) \(value)",size,line.insetBy(dx:2,dy:0),.medium)
                 context?.restoreGState()
             }
         case .value, .label, .filledLabel, .filledValue:
             if (style == .filledLabel || style == .filledValue), let level = reading?.level {
-                NSColor.labelColor.withAlphaComponent(0.22).setFill()
+                inkColor.withAlphaComponent(0.22).setFill()
                 CGRect(x:rect.minX + 2,y:rect.minY,width:rect.width - 4,height:rect.height * min(1,max(0,level))).fill()
             }
             let showsName = style == .label || style == .filledLabel
@@ -318,7 +327,7 @@ final class Strip: NSView {
         let center = CGPoint(x:rect.midX,y:rect.midY)
         let radius = min(rect.height,rect.width) * 0.44
         let outline = NSBezierPath(ovalIn: CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2))
-        NSColor.labelColor.withAlphaComponent(0.5).setStroke()
+        inkColor.withAlphaComponent(0.5).setStroke()
         outline.stroke()
         guard total > 0 else { return }
         var start: CGFloat = 90
@@ -329,7 +338,7 @@ final class Strip: NSView {
             wedge.appendArc(withCenter:center,radius:radius,startAngle:start,endAngle:end,clockwise:true)
             wedge.close()
             let alpha = 1 - 0.82 * Double(i) / Double(max(1,parts.count-1))
-            NSColor.labelColor.withAlphaComponent(alpha).setFill()
+            inkColor.withAlphaComponent(alpha).setFill()
             wedge.fill()
             start = end
         }
@@ -344,7 +353,7 @@ final class Strip: NSView {
         let peak = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
         let ceiling = bidirectional ? transferScale.update(peak:peak,now:now) : 1
         let height = bidirectional ? rect.height / 2 : rect.height
-        NSColor.labelColor.withAlphaComponent(0.23).setStroke()
+        inkColor.withAlphaComponent(0.23).setStroke()
         NSBezierPath.strokeLine(from: CGPoint(x: rect.minX, y: baseline), to: CGPoint(x: rect.maxX, y: baseline))
         func drawSeries(_ field: KeyPath<SamplePoint, Double?>, direction: CGFloat) {
             var segment: [CGPoint] = []
@@ -384,9 +393,9 @@ final class Strip: NSView {
         area.line(to: CGPoint(x: last.x, y: baseline))
         area.line(to: CGPoint(x: first.x, y: baseline))
         area.close()
-        NSColor.labelColor.withAlphaComponent(0.16).setFill()
+        inkColor.withAlphaComponent(0.16).setFill()
         area.fill()
-        NSColor.labelColor.setStroke()
+        inkColor.setStroke()
         path.lineWidth = 1.25
         path.stroke()
     }
@@ -398,6 +407,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private let wifi = WiFiControls()
     private let sampler = Sampler()
     private let queue = DispatchQueue(label:"RichMenuBarItems.metrics",qos:.utility)
+    private var warnings = [Widget:SustainedWarning]()
     private var busy = false
     private var nextSample = 0.0
     private var selected: Set<Widget> = []
@@ -518,11 +528,25 @@ final class Dashboard: NSObject, NSMenuDelegate {
         busy = true
         nextSample = now + Double(prefs.interval)
         let enabled = sampledWidgets
+        let showWarnings = prefs.warnings
         queue.async { [self] in
-            let samples = sampler.sample(enabled)
+            var samples = sampler.sample(enabled)
+            let pressure = showWarnings && enabled.contains(.ram) ? WarningColor.memoryPressure() : nil
             DispatchQueue.main.async { [self] in
                 busy = false
-                guard enabled == sampledWidgets else { nextSample = 0; return }
+                guard enabled == sampledWidgets, showWarnings == prefs.warnings else { nextSample = 0; return }
+                if showWarnings {
+                    for w in [Widget.cpu,.ram,.battery] {
+                        guard let reading = samples[w], let level = reading.level else { warnings[w] = nil; continue }
+                        let candidate: WarningColor?
+                        switch w {
+                        case .cpu: candidate = level >= 0.9 ? .orange : nil
+                        case .ram: candidate = pressure
+                        default: candidate = reading.batteryOnAC == false && level <= 0.2 ? .red : nil
+                        }
+                        samples[w]?.warning = warnings[w,default:SustainedWarning()].update(candidate,now:now,interval:prefs.interval)
+                    }
+                } else { warnings.removeAll() }
                 let changed = enabled.filter { samples[$0] != readings[$0] }
                 readings = samples
                 history = history.filter { enabled.contains($0.key) }

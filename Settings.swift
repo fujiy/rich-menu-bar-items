@@ -51,7 +51,8 @@ struct SettingsView: View {
                             }
                             if prefs.enabled.isEmpty { Image(systemName:"gearshape") }
                         }.frame(minHeight:45)
-                    }.fixedSize(horizontal:false,vertical:true)
+                    }.defaultScrollAnchor(.center,for:.alignment)
+                        .fixedSize(horizontal:false,vertical:true)
                         .background(.bar,in:RoundedRectangle(cornerRadius:8))
                 }.padding(.horizontal,20).padding(.top,16)
                 Text(localized(navigation.selection)).font(.title2.bold()).padding(.horizontal,20).padding(.top,18)
@@ -91,6 +92,9 @@ struct SettingsView: View {
                             }
                         }
                         Section(localized("メニューバー")) {
+                            Toggle(localized("警告を色で表示"),isOn:$prefs.warnings)
+                            Text(localized("10秒以上続くと、CPU使用率90%以上はオレンジ、メモリプレッシャーは黄・赤、バッテリー駆動で残量20%以下は赤で表示します。"))
+                                .font(.caption).foregroundStyle(.secondary)
                             Stepper(localized("アイコン間の余白　%d pt", prefs.iconSpacing),
                                     value: $prefs.iconSpacing, in: Preferences.iconSpacingRange)
                         }

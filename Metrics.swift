@@ -20,7 +20,44 @@ enum Widget: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+enum WarningColor {
+    case orange, yellow, red
+
+    var color: NSColor {
+        switch self {
+        case .orange: return .systemOrange
+        case .yellow: return .systemYellow
+        case .red: return .systemRed
+        }
+    }
+
+    static func memoryPressure() -> WarningColor? {
+        var level: Int32 = 0
+        var size = MemoryLayout.size(ofValue:level)
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level",&level,&size,nil,0) == 0 else { return nil }
+        switch level {
+        case 2: return .yellow
+        case 4: return .red
+        default: return nil
+        }
+    }
+}
+
+struct SustainedWarning {
+    private var start: Double?
+    private var last: Double?
+    mutating func update(_ candidate: WarningColor?, now:Double, interval:Int) -> WarningColor? {
+        guard let candidate else { start = nil; return nil }
+        if let last, now - last > Double(interval) * 2.5 { start = nil }
+        last = now
+        let since = start ?? now
+        start = since
+        return now - since >= 10 ? candidate : nil
+    }
+}
+
 struct Reading: Equatable {
+    var warning: WarningColor? = nil
     var value: String
     var detail: String
     var parts: [Double] = []
