@@ -1,15 +1,20 @@
 import AppKit
 import SwiftUI
 
+final class SettingsNavigation: ObservableObject {
+    @Published var group = DisplayGroup.builtin
+    @Published var selection = "共通設定"
+}
+
 struct SettingsView: View {
     @ObservedObject var prefs: Preferences
     @ObservedObject var bluetooth: BluetoothControls
     unowned let dashboard: Dashboard
-    @State private var selection = "共通設定"
+    @ObservedObject var navigation: SettingsNavigation
 
     var body: some View {
         HStack(spacing: 0) {
-            List(selection: $selection) {
+            List(selection: $navigation.selection) {
                 Label(localized("共通設定"), systemImage:"gearshape").tag("共通設定")
                 Section(localized("ウィジェット")) {
                     ForEach(prefs.orderedWidgets) { w in
@@ -29,9 +34,29 @@ struct SettingsView: View {
             }.listStyle(.sidebar).frame(width:205)
             Divider()
             VStack(alignment:.leading, spacing:0) {
-                Text(localized(selection)).font(.title2.bold()).padding(.horizontal,20).padding(.top,18)
+                VStack(spacing:8) {
+                    Picker(localized("プレビュー"),selection:$navigation.group) {
+                        ForEach(DisplayGroup.allCases,id:\.self) { Text(localized($0.rawValue)).tag($0) }
+                    }.pickerStyle(.segmented).labelsHidden().frame(width:310)
+                    ScrollView(.horizontal) {
+                        HStack(spacing:0) {
+                            ForEach(prefs.orderedWidgets.filter(prefs.enabled.contains)) { widget in
+                                Button {
+                                    navigation.selection = widget.rawValue
+                                } label: {
+                                    StripPreview(dashboard:dashboard, widget:widget, options:prefs.options(for:widget,group:navigation.group))
+                                        .frame(width:prefs.slotWidth(for:widget),height:dashboard.previewHeight(for:navigation.group))
+                                        .allowsHitTesting(false)
+                                }.buttonStyle(.plain).accessibilityLabel(localized(widget.rawValue))
+                            }
+                            if prefs.enabled.isEmpty { Image(systemName:"gearshape") }
+                        }.frame(minHeight:45)
+                    }.fixedSize(horizontal:false,vertical:true)
+                        .background(.bar,in:RoundedRectangle(cornerRadius:8))
+                }.padding(.horizontal,20).padding(.top,16)
+                Text(localized(navigation.selection)).font(.title2.bold()).padding(.horizontal,20).padding(.top,18)
                 Form {
-                    if let w = Widget(rawValue:selection) {
+                    if let w = Widget(rawValue:navigation.selection) {
                         if w == .sound {
                             Section("Bluetooth") {
                                 Toggle(localized("Bluetooth機器の接続操作"), isOn: Binding(
@@ -72,8 +97,8 @@ struct SettingsView: View {
                     }
                 }.formStyle(.grouped)
             }
-        }.frame(width:700,height:535)
-            .onChange(of:selection) { _, value in dashboard.previewWidget = Widget(rawValue:value) }
+        }.frame(width:780,height:645)
+            .onChange(of:navigation.selection) { _, value in dashboard.previewWidget = Widget(rawValue:value) }
     }
 }
 

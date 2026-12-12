@@ -132,7 +132,7 @@ final class Strip: NSView {
         }
         dashboard.showSettings()
     }
-    override func rightMouseDown(with event: NSEvent) { dashboard.showSettings() }
+    override func rightMouseDown(with event: NSEvent) { dashboard.openSettingsPage(for:widget) }
     private func text(_ string: String, _ size: CGFloat, _ rect: CGRect, _ weight: NSFont.Weight = .regular) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
         let attributes: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:NSColor.labelColor]
@@ -407,6 +407,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var dragTimer: Timer?
     private var dragStart: (panel: TopPanel, mouseX: CGFloat, originX: CGFloat)?
     private var mouseWasDown = false
+    private let navigation = SettingsNavigation()
     private var settings: NSWindow?
     private let previewStrips = NSHashTable<Strip>.weakObjects()
     var previewWidget: Widget? { didSet { nextSample = 0 } }
@@ -761,12 +762,17 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     @objc private func toggleUTC() { prefs.utc.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
-    @objc func showSettings() {
+    @objc func showSettings() { openSettingsPage(for:nil) }
+    func openSettingsPage(for widget: Widget?) {
+        if let widget {
+            navigation.selection = widget.rawValue
+            previewWidget = widget
+        }
         if settings == nil {
             let w = NSWindow(contentRect:.zero,styleMask:[.titled,.closable],backing:.buffered,defer:false)
             w.title = localized("設定")
-            w.contentView = NSHostingView(rootView: SettingsView(prefs:prefs, bluetooth:audio.bluetooth, dashboard:self))
-            w.setContentSize(NSSize(width:700,height:535))
+            w.contentView = NSHostingView(rootView: SettingsView(prefs:prefs, bluetooth:audio.bluetooth, dashboard:self, navigation:navigation))
+            w.setContentSize(NSSize(width:780,height:645))
             w.isReleasedWhenClosed = false
             w.center()
             settings = w
