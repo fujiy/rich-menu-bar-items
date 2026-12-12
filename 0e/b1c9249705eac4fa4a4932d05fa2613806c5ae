@@ -1,0 +1,32 @@
+Resources/ja.lproj/Localizable.strings
+  s_a08b2664643e1c::t_5b765ce60ca8b7 90-97
+Makefile
+  s_a08b2664643e1c::t_8df6df482cd7bd 4
+MetricMenu.swift
+  s_a08b2664643e1c::t_8df6df482cd7bd 1-108
+Dashboard.swift
+  s_a08b2664643e1c::t_d0f38a662611a6 114,228-231,331,505,703-722,726,776-782
+Resources/en.lproj/Localizable.strings
+  s_a08b2664643e1c::t_65512f8695ce56 90-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0eb1c9249705eac4fa4a4932d05fa2613806c5ae",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_a08b2664643e1c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268ea-c889-7820-a3c7-d32c307cb446",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
