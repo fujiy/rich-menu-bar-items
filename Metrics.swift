@@ -20,7 +20,7 @@ enum Widget: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-struct Reading {
+struct Reading: Equatable {
     var value: String
     var detail: String
     var parts: [Double] = []
@@ -29,7 +29,6 @@ struct Reading {
     var accessorySymbol: String? = nil
     var chargeMinutes: Int? = nil
     var batteryOnAC: Bool? = nil
-    var energyMode: EnergyMode? = nil
 }
 
 enum EnergyMode: Int {
@@ -200,12 +199,12 @@ final class Sampler {
             let charged = d[kIOPSIsChargedKey] as? Bool == true
             let state = charging ? "充電中" : ac ? (charged ? "充電完了" : "電源接続・充電停止中") : "バッテリー駆動"
             let minutes = d[kIOPSTimeToFullChargeKey] as? Int
-            return Reading(value: percent(fraction), detail: localized(state), level: fraction, accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac, energyMode: readEnergyMode(onAC: ac))
+            return Reading(value: percent(fraction), detail: localized(state), level: fraction, accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac)
         }
         return nil
     }
 
-    private func readEnergyMode(onAC: Bool) -> EnergyMode? {
+    func readEnergyMode(onAC: Bool) -> EnergyMode? {
         let now = ProcessInfo.processInfo.systemUptime
         guard now >= nextEnergyModeRead || energyModeOnAC != onAC else { return energyMode }
         nextEnergyModeRead = now + 10

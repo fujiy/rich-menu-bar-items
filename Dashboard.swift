@@ -426,8 +426,22 @@ final class Dashboard: NSObject, NSMenuDelegate {
         prefs.changed = { [weak self] in self?.configure() }
         NotificationCenter.default.addObserver(self, selector:#selector(configure), name:NSApplication.didChangeScreenParametersNotification, object:nil)
         configure()
-        let timer = Timer(timeInterval:0.25,repeats:true) { [weak self] _ in self?.tick() }
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification] {
+            NotificationCenter.default.addObserver(self,selector:#selector(hostChanged),name:name,object:nil)
+        }
+        let start = Date(timeIntervalSince1970:floor(Date().timeIntervalSince1970)+1.01)
+        let timer = Timer(fire:start,interval:1,repeats:true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer,forMode:.common)
+    }
+    private var pendingLayout = false
+    @objc private func hostChanged(_ note: Notification) {
+        guard !pendingLayout, let host = note.object as? NSWindow,
+              items.values.contains(where:{ $0.button?.window === host }) else { return }
+        pendingLayout = true
+        DispatchQueue.main.async { [weak self] in
+            self?.pendingLayout = false
+            self?.position()
+        }
     }
     @objc private func configure() {
         let oldSelected = selected
@@ -466,10 +480,12 @@ final class Dashboard: NSObject, NSMenuDelegate {
             self.fallback = nil
         }
         nextSample = 0
+        position()
         redraw()
         tick()
     }
-    private var lastSecond = -1
+    private var lastClockUnit = -1
+    private var nextLayoutCheck = 0.0
     private var sampledWidgets: Set<Widget> {
         if settings?.isVisible == true, let previewWidget, previewWidget.isMetric {
             return selected.union([previewWidget])
@@ -478,11 +494,18 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
 
     private func tick() {
-        position()
-        let second = Int(Date().timeIntervalSince1970)
-        if second != lastSecond { lastSecond = second; redraw() }
         let now = ProcessInfo.processInfo.systemUptime
-        guard !busy, now >= nextSample else { return }
+        // AppKit can replace status windows silently, especially when switching displays.
+        if now >= nextLayoutCheck {
+            position()
+            nextLayoutCheck = now + 2
+        }
+        let unit = Int(Date().timeIntervalSince1970) / (prefs.seconds ? 1 : 60)
+        if unit != lastClockUnit {
+            lastClockUnit = unit
+            redraw([.clock])
+        }
+        guard !busy, now >= nextSample - 0.1 else { return }
         busy = true
         nextSample = now + Double(prefs.interval)
         let enabled = sampledWidgets
@@ -491,6 +514,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
             DispatchQueue.main.async { [self] in
                 busy = false
                 guard enabled == sampledWidgets else { nextSample = 0; return }
+                let changed = enabled.filter { samples[$0] != readings[$0] }
                 readings = samples
                 history = history.filter { enabled.contains($0.key) }
                 for w in enabled where w.isMetric {
@@ -503,15 +527,26 @@ final class Dashboard: NSObject, NSMenuDelegate {
                     history[w]?.removeAll { now - $0.time > 600 }
                 }
                 refreshDetails()
-                redraw()
+                redraw(changed,advanceHistory:true)
             }
         }
     }
-    private func redraw() {
-        for panel in panels.values { panel.contentView?.needsDisplay = true }
-        if settings?.isVisible == true {
-            for strip in previewStrips.allObjects { strip.needsDisplay = true }
+    private func redraw(_ changed: Set<Widget>? = nil, advanceHistory: Bool = false) {
+        func invalidate(_ strip: Strip) {
+            guard let widget = strip.widget else { return }
+            if changed?.contains(widget) != false {
+                strip.needsDisplay = true
+            } else if advanceHistory && widget.isMetric {
+                let style = strip.previewOptions ?? strip.window?.screen.map { prefs.options(for:widget,group:DisplayGroup($0)) }
+                if style?.chart == .line || (style?.auxiliary == true && style?.secondaryChart == .line) {
+                    strip.needsDisplay = true
+                }
+            }
         }
+        for panel in panels.values {
+            if let strip = panel.contentView as? Strip { invalidate(strip) }
+        }
+        if settings?.isVisible == true { previewStrips.allObjects.forEach(invalidate) }
     }
 
     func makePreviewStrip() -> Strip {
@@ -722,7 +757,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         let slot = items.first(where: { $0.value.menu === menu })?.key
-        populate(menu, for:slot.map { prefs.assignments[$0] })
+        populate(menu, for:slot.map { prefs.assignments[$0] }, opening:true)
         if activeMenu === menu { refreshDetails() }
     }
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
@@ -730,7 +765,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
             row.needsDisplay = true
         }
     }
-    private func populate(_ menu: NSMenu, for w: Widget?) {
+    private func populate(_ menu: NSMenu, for w: Widget?, opening: Bool = false) {
         menu.removeAllItems()
         if w == .sound {
             audio.populate(menu)
@@ -766,8 +801,14 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 }
                 if r.batteryOnAC == true { menu.detail(r.detail) }
                 if let minutes = r.chargeMinutes { menu.detail(localized("フル充電まで約%d分", minutes)) }
-                if let energy = r.energyMode {
-                    menu.detail(localized("電力モード：%@", energy.title))
+                if opening, let ac = r.batteryOnAC {
+                    let item = menu.addItem(withTitle:localized("電力モード：%@", "…"),action:nil,keyEquivalent:"")
+                    queue.async { [sampler, weak item] in
+                        let mode = sampler.readEnergyMode(onAC:ac)
+                        DispatchQueue.main.async { [weak item] in
+                            item?.title = localized("電力モード：%@",mode?.title ?? "—")
+                        }
+                    }
                 }
             }
             menu.addItem(.separator())
