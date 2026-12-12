@@ -86,3 +86,14 @@
 "有効にするとBluetoothへのアクセスを求めます。" = "Enabling this requests access to Bluetooth.";
 "プライバシー設定…" = "Privacy Settings…";
 "充電完了" = "Fully charged";
+"プレビュー" = "Preview";
+"直近10分" = "Last 10 minutes";
+"現在" = "Current";
+"平均" = "Average";
+"最大" = "Peak";
+"CPU上位（1コア＝100%）" = "Top CPU processes (100% per core)";
+"メモリ上位（常駐サイズ）" = "Top memory processes (resident size)";
+"取得できません" = "Unavailable";
+"アクティビティモニタを開く" = "Open Activity Monitor";
+"警告を色で表示" = "Show warnings in color";
+"10秒以上続くと、CPU使用率90%以上はオレンジ、メモリプレッシャーは黄・赤、バッテリー駆動で残量20%以下は赤で表示します。" = "After 10 seconds, CPU usage at 90% or higher turns orange, memory pressure turns yellow or red, and battery at 20% or lower turns red when unplugged.";
