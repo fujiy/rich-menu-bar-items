@@ -110,7 +110,10 @@ private struct SamplePoint {
 
 final class Strip: NSView {
     unowned let dashboard: Dashboard
-    var widget: Widget?
+    private var transferScale = TransferScale()
+    var widget: Widget? {
+        didSet { if oldValue != widget { transferScale = TransferScale() } }
+    }
     var detailChart = false
     var previewOptions: WidgetOptions?
     init(_ dashboard: Dashboard) {
@@ -291,9 +294,14 @@ final class Strip: NSView {
             let height = rect.height/2
             for (row, entry) in rows.enumerated() {
                 let (arrow, index) = entry
-                let value = reading?.parts.dropFirst(index).first.map(rate) ?? "—"
+                let speed = reading?.parts.dropFirst(index).first
+                let value = speed.map(rate) ?? "—"
                 let line = CGRect(x:rect.minX,y:rect.maxY-CGFloat(row+1)*height,width:rect.width,height:height)
+                let context = NSGraphicsContext.current?.cgContext
+                context?.saveGState()
+                if let speed, speed < 1000 { context?.setAlpha(0.55) }
                 metricText("\(arrow) \(value)",size,line,.medium)
+                context?.restoreGState()
             }
         case .value, .label, .filledLabel, .filledValue:
             if (style == .filledLabel || style == .filledValue), let level = reading?.level {
@@ -333,7 +341,8 @@ final class Strip: NSView {
         let samples = points.filter { now-$0.time <= duration }
         let bidirectional = w.isTransfer
         let baseline = bidirectional ? rect.midY : rect.minY
-        let ceiling = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
+        let peak = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
+        let ceiling = bidirectional ? transferScale.update(peak:peak,now:now) : 1
         let height = bidirectional ? rect.height / 2 : rect.height
         NSColor.labelColor.withAlphaComponent(0.23).setStroke()
         NSBezierPath.strokeLine(from: CGPoint(x: rect.minX, y: baseline), to: CGPoint(x: rect.maxX, y: baseline))

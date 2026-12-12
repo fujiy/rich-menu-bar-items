@@ -59,8 +59,22 @@ enum EnergyMode: Int {
 }
 private func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
 func rate(_ bytes: Double) -> String {
-    if bytes >= 1e6 { return String(format: "%.1fM/s", bytes / 1e6) }
-    return String(format: "%.0fK/s", bytes / 1e3)
+    if bytes < 999.5 { return String(format:"%.0f B/s",bytes) }
+    let (unit,scale) = bytes >= 999.5e6 ? ("GB/s",1e9) : bytes >= 999.5e3 ? ("MB/s",1e6) : ("KB/s",1e3)
+    let value = bytes / scale
+    return String(format:value < 99.95 ? "%.1f " : "%.0f ",value) + unit
+}
+
+struct TransferScale {
+    private var last = 0.0
+    private var ceiling = 0.0
+
+    mutating func update(peak:Double, now:Double) -> Double {
+        // Follow new peaks immediately. Halve the old scale every five seconds.
+        ceiling = max(peak,ceiling * exp2(-max(0,now-last)/5))
+        last = now
+        return ceiling
+    }
 }
 
 final class Sampler {
