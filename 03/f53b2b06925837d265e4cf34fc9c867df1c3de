@@ -1,0 +1,39 @@
+Tests/main.swift
+  s_a08b2664643e1c::t_d76f5896980839 1-29
+Makefile
+  s_a08b2664643e1c::t_d76f5896980839 13-17
+Settings.swift
+  s_a08b2664643e1c::t_abf29cc49fc57b 95-97
+  s_a08b2664643e1c::t_d6f076e5d49f32 54-55
+Dashboard.swift
+  s_a08b2664643e1c::t_063b1c4cadaa8a 133,312
+  s_a08b2664643e1c::t_d6f076e5d49f32 151,159-162
+  s_a08b2664643e1c::t_abf29cc49fc57b 40,91,101,143-147,150,175,283,285,317,330,341,356,396,398,410,531,533-534,537-549
+Metrics.swift
+  s_a08b2664643e1c::t_abf29cc49fc57b 23-58,60
+Resources/ja.lproj/Localizable.strings
+  s_a08b2664643e1c::t_5d76e1b14b1560 98-99
+Resources/en.lproj/Localizable.strings
+  s_a08b2664643e1c::t_3add9b7760d584 98-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "03f53b2b06925837d265e4cf34fc9c867df1c3de",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_a08b2664643e1c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268ea-c889-7820-a3c7-d32c307cb446",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
