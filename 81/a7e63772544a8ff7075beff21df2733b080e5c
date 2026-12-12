@@ -1,0 +1,32 @@
+Settings.swift
+  s_a08b2664643e1c::t_7563a7d1e14c52 4,6-8,13,17,37,39-46,49-57,59,100-101
+  s_a08b2664643e1c::t_18d130b795e9ff 5,38,47-48
+Dashboard.swift
+  s_a08b2664643e1c::t_7563a7d1e14c52 410,767-770,774-775
+  s_a08b2664643e1c::t_18d130b795e9ff 135,765-766
+Resources/en.lproj/Localizable.strings
+  s_a08b2664643e1c::t_54e049c6bb7295 89
+Resources/ja.lproj/Localizable.strings
+  s_a08b2664643e1c::t_d24b907b596009 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81a7e63772544a8ff7075beff21df2733b080e5c",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_a08b2664643e1c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268ea-c889-7820-a3c7-d32c307cb446",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
