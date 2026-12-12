@@ -111,6 +111,7 @@ private struct SamplePoint {
 final class Strip: NSView {
     unowned let dashboard: Dashboard
     var widget: Widget?
+    var detailChart = false
     var previewOptions: WidgetOptions?
     init(_ dashboard: Dashboard) {
         self.dashboard = dashboard
@@ -224,6 +225,10 @@ final class Strip: NSView {
             symbol("gearshape", in:bounds.insetBy(dx:4,dy:4))
             return
         }
+        if detailChart {
+            history(w,in:bounds.insetBy(dx:1,dy:2))
+            return
+        }
         guard let options = previewOptions ?? window?.screen.map({
             dashboard.prefs.options(for:w,group:DisplayGroup($0))
         }) else { return }
@@ -323,7 +328,7 @@ final class Strip: NSView {
     }
     private func history(_ w: Widget, in rect: CGRect) {
         let points = dashboard.history[w] ?? []
-        let duration = Double(dashboard.prefs.minutes * 60)
+        let duration = detailChart ? 600 : Double(dashboard.prefs.minutes * 60)
         let now = ProcessInfo.processInfo.systemUptime
         let samples = points.filter { now-$0.time <= duration }
         let bidirectional = w.isTransfer
@@ -497,6 +502,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                                                              lower: w == .network ? first : second))
                     history[w]?.removeAll { now - $0.time > 600 }
                 }
+                refreshDetails()
                 redraw()
             }
         }
@@ -694,9 +700,30 @@ final class Dashboard: NSObject, NSMenuDelegate {
         populate(menu, for:w)
         return menu
     }
+    private weak var activeMenu: NSMenu?
+    private func refreshDetails() {
+        guard let menu = activeMenu, let view = menu.items.first?.view as? MetricMenu,
+              let slot = items.first(where:{ $0.value.menu === menu })?.key else { return }
+        let widget = prefs.assignments[slot]
+        let cutoff = ProcessInfo.processInfo.systemUptime - 600
+        view.update(readings[widget],values:(history[widget] ?? []).compactMap { $0.time >= cutoff ? $0.value : nil })
+    }
+    func menuWillOpen(_ menu: NSMenu) {
+        activeMenu = menu
+        refreshDetails()
+    }
+    func menuDidClose(_ menu: NSMenu) {
+        if activeMenu === menu { activeMenu = nil }
+    }
+    @objc private func openActivityMonitor() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.apple.ActivityMonitor") {
+            NSWorkspace.shared.openApplication(at:url,configuration:.init())
+        }
+    }
     func menuNeedsUpdate(_ menu: NSMenu) {
         let slot = items.first(where: { $0.value.menu === menu })?.key
         populate(menu, for:slot.map { prefs.assignments[$0] })
+        if activeMenu === menu { refreshDetails() }
     }
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
         for case let row as SoundDeviceMenuRow in menu.items.compactMap(\.view) {
@@ -745,6 +772,13 @@ final class Dashboard: NSObject, NSMenuDelegate {
             }
             menu.addItem(.separator())
             audio.addSystemSettings(to: menu, title: "バッテリー設定…", pane: "com.apple.Battery-Settings.extension")
+            menu.addItem(.separator())
+        } else if let w, w.showsUtilization {
+            let header = NSMenuItem()
+            header.view = MetricMenu(w,dashboard:self)
+            menu.addItem(header)
+            menu.addItem(.separator())
+            menu.addItem(withTitle:localized("アクティビティモニタを開く"),action:#selector(openActivityMonitor),keyEquivalent:"").target = self
             menu.addItem(.separator())
         } else if let w {
             let r = readings[w]
