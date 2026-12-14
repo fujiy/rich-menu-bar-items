@@ -108,6 +108,7 @@ private struct SamplePoint {
     var value: Double?
     var upper: Double? = nil
     var lower: Double? = nil
+    var parts: [Double]? = nil
 }
 
 final class Strip: NSView {
@@ -199,10 +200,11 @@ final class Strip: NSView {
         }
     }
 
-    private func symbol(_ name: String, in rect: CGRect, overlay: String? = nil, batteryLevel: Double? = nil) {
+    private func symbol(_ name: String, in rect: CGRect, overlay: String? = nil, batteryLevel: Double? = nil, signalLevel: Double? = nil) {
         let pointSize = min(16, rect.height * 0.83)
         let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         let image = batteryLevel.flatMap { Self.batteryImage(level: $0, configuration: configuration) }
+            ?? signalLevel.flatMap { NSImage(systemSymbolName:name, variableValue:$0, accessibilityDescription:nil)?.withSymbolConfiguration(configuration) }
             ?? NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
         guard let image else { return }
         let size = image.size
@@ -286,8 +288,12 @@ final class Strip: NSView {
                 NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
             } else { text(r?.value ?? "—", 11*scale, auxiliary) }
         default:
-            drawMetric(primaryStyle, widget: w, reading: r, in: primary, size: 16*scale)
-            if secondary { drawMetric(secondaryStyle, widget: w, reading: r, in: auxiliary, size: 11*scale) }
+            let iconWidth: CGFloat = w == .network ? 18 : 0
+            if w == .network { symbol(r?.symbol ?? "wifi.slash", in: CGRect(x:content.minX,y:content.midY-8,width:iconWidth,height:16), signalLevel:r?.signalLevel) }
+            let primaryRect = CGRect(x:primary.minX+iconWidth,y:primary.minY,width:primary.width-iconWidth,height:primary.height)
+            let auxiliaryRect = CGRect(x:auxiliary.minX+iconWidth,y:auxiliary.minY,width:auxiliary.width-iconWidth,height:auxiliary.height)
+            drawMetric(primaryStyle, widget: w, reading: r, in: primaryRect, size: 16*scale)
+            if secondary { drawMetric(secondaryStyle, widget: w, reading: r, in: auxiliaryRect, size: 11*scale) }
         }
     }
 
@@ -299,18 +305,25 @@ final class Strip: NSView {
         case .line:
             history(widget,in:rect.insetBy(dx:3,dy:min(2,rect.height/4)))
         case .value where widget.isTransfer:
-            let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("↓", 0), ("↑", 1)]
+            let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
+            let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
+            let values = speeds.count == 2 ? transferRates(speeds) : ["—", "—"]
             let height = rect.height/2
+            let fontSize = min(size, height, 10)
+            let font = NSFont.monospacedDigitSystemFont(ofSize:fontSize,weight:.medium)
+            let maxWidth = values.map { ($0 as NSString).size(withAttributes:[.font:font]).width }.max() ?? 1
+            let fitted = fontSize * min(1, (rect.width - 13) / max(1,maxWidth))
             for (row, entry) in rows.enumerated() {
-                let (arrow, index) = entry
-                let speed = reading?.parts.dropFirst(index).first
-                let value = speed.map(rate) ?? "—"
+                let (label, index) = entry
                 let line = CGRect(x:rect.minX,y:rect.maxY-CGFloat(row+1)*height,width:rect.width,height:height)
-                let context = NSGraphicsContext.current?.cgContext
-                context?.saveGState()
-                if let speed, speed < 1000 { context?.setAlpha(0.55) }
-                metricText("\(arrow) \(value)",size,line.insetBy(dx:2,dy:0),.medium)
-                context?.restoreGState()
+                text(label, fitted, CGRect(x:line.minX,y:line.minY,width:11,height:height), .medium)
+                let valueRect = CGRect(x:line.minX+11,y:line.minY,width:line.width-11,height:height)
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment = .right
+                let attrs: [NSAttributedString.Key:Any] = [.font:NSFont.monospacedDigitSystemFont(ofSize:fitted,weight:.medium), .foregroundColor:inkColor, .paragraphStyle:paragraph]
+                let value = values[index] as NSString
+                let textHeight = value.size(withAttributes:attrs).height
+                value.draw(in:CGRect(x:valueRect.minX,y:valueRect.midY-textHeight/2,width:valueRect.width,height:textHeight),withAttributes:attrs)
             }
         case .value, .label, .filledLabel, .filledValue:
             if (style == .filledLabel || style == .filledValue), let level = reading?.level {
@@ -348,6 +361,10 @@ final class Strip: NSView {
         let duration = detailChart ? 600 : Double(dashboard.prefs.minutes * 60)
         let now = ProcessInfo.processInfo.systemUptime
         let samples = points.filter { now-$0.time <= duration }
+        if detailChart && (w == .cpu || w == .ram) {
+            stackedHistory(samples, widget:w, in:rect, now:now, duration:duration)
+            return
+        }
         let bidirectional = w.isTransfer
         let baseline = bidirectional ? rect.midY : rect.minY
         let peak = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
@@ -381,6 +398,35 @@ final class Strip: NSView {
         } else {
             drawSeries(\.value, direction: 1)
         }
+    }
+
+    private func stackedHistory(_ samples: [SamplePoint], widget: Widget, in rect: CGRect, now: Double, duration: Double) {
+        let colors: [NSColor] = widget == .cpu ? [.systemBlue, .systemRed] : [.systemBlue, .systemOrange, .systemPurple]
+        var segment: [SamplePoint] = []
+        func drawSegment() {
+            guard !segment.isEmpty else { return }
+            for (index, color) in colors.enumerated() {
+                let path = NSBezierPath()
+                func point(_ sample: SamplePoint, _ count: Int) -> CGPoint {
+                    let sum = (sample.parts ?? []).prefix(count).reduce(0,+)
+                    return CGPoint(x:rect.maxX-(now-sample.time)/duration*rect.width, y:rect.minY+min(1,max(0,sum))*rect.height)
+                }
+                path.move(to:point(segment[0],index))
+                for sample in segment { path.line(to:point(sample,index+1)) }
+                for sample in segment.reversed() { path.line(to:point(sample,index)) }
+                path.close()
+                color.withAlphaComponent(0.7).setFill()
+                path.fill()
+            }
+        }
+        for sample in samples {
+            if sample.parts == nil || (segment.last.map { sample.time-$0.time > Double(dashboard.prefs.interval)*2.5 } ?? false) {
+                drawSegment()
+                segment.removeAll(keepingCapacity:true)
+            }
+            if sample.parts != nil { segment.append(sample) }
+        }
+        drawSegment()
     }
 
     private func drawHistorySegment(_ points: [CGPoint], baseline: CGFloat) {
@@ -556,7 +602,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
                     let second = sample?.parts.dropFirst().first
                     history[w,default:[]].append(SamplePoint(time: now, value: sample?.level,
                                                              upper: w == .network ? second : first,
-                                                             lower: w == .network ? first : second))
+                                                             lower: w == .network ? first : second,
+                                                             parts: sample.map { Array($0.parts.prefix(w == .cpu ? 2 : w == .ram ? 3 : 0)) }))
                     history[w]?.removeAll { now - $0.time > 600 }
                 }
                 refreshDetails()

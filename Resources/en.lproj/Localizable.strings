@@ -97,3 +97,9 @@
 "アクティビティモニタを開く" = "Open Activity Monitor";
 "警告を色で表示" = "Show warnings in color";
 "10秒以上続くと、CPU使用率90%以上はオレンジ、メモリプレッシャーは黄・赤、バッテリー駆動で残量20%以下は赤で表示します。" = "After 10 seconds, CPU usage at 90% or higher turns orange, memory pressure turns yellow or red, and battery at 20% or lower turns red when unplugged.";
+
+"ユーザ" = "User";
+"システム" = "System";
+"匿名" = "Anonymous";
+"固定" = "Wired";
+"圧縮" = "Compressed";

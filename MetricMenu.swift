@@ -39,23 +39,32 @@ final class MetricMenu: NSView {
     init(_ widget: Widget, dashboard: Dashboard) {
         self.widget = widget
         chart = Strip(dashboard)
-        super.init(frame:NSRect(x:0,y:0,width:332,height:widget == .gpu ? 198 : 342))
+        super.init(frame:NSRect(x:0,y:0,width:332,height:widget == .gpu ? 198 : 362))
         label(widget.rawValue,14,6,130,bold:true)
         label(localized("直近10分"),148,6,170,align:.right)
         chart.widget = widget
         chart.detailChart = true
         chart.frame = NSRect(x:14,y:30,width:304,height:82)
         addSubview(chart)
+        let offset: CGFloat = widget == .gpu ? 0 : 20
+        if widget != .gpu {
+            let names = widget == .cpu ? ["ユーザ", "システム"] : ["匿名", "固定", "圧縮"]
+            let colors: [NSColor] = widget == .cpu ? [.systemBlue, .systemRed] : [.systemBlue, .systemOrange, .systemPurple]
+            for (i, name) in names.enumerated() {
+                let item = label("● " + localized(name), CGFloat(14 + i * 100), 114, 100)
+                item.textColor = colors[i]
+            }
+        }
         for (i,key) in ["現在","平均","最大"].enumerated() {
             let x = CGFloat(14+i*102)
-            label(localized(key),x,116,98,align:.center)
-            stats.append(label("—",x,136,98,bold:true,align:.center))
+            label(localized(key),x,116+offset,98,align:.center)
+            stats.append(label("—",x,136+offset,98,bold:true,align:.center))
         }
-        detail = label("",14,166,304,align:.center)
+        detail = label("",14,166+offset,304,align:.center)
         if widget != .gpu {
-            label(localized(widget == .cpu ? "CPU上位（1コア＝100%）" : "メモリ上位（常駐サイズ）"),14,198,304,bold:true)
+            label(localized(widget == .cpu ? "CPU上位（1コア＝100%）" : "メモリ上位（常駐サイズ）"),14,198+offset,304,bold:true)
             for i in 0..<5 {
-                let y = CGFloat(224+i*23)
+                let y = CGFloat(224+i*23)+offset
                 rows.append((label("—",14,y,207),label("",225,y,93,align:.right)))
             }
         }

@@ -79,9 +79,7 @@ struct SettingsView: View {
                                 Toggle(localized("UTCで表示"),isOn:$prefs.utc)
                             }
                         }
-                        ForEach(DisplayGroup.allCases,id:\.self) { group in
-                            DisplayControls(prefs:prefs,widget:w,group:group,dashboard:dashboard)
-                        }
+                        DisplayControls(prefs:prefs,widget:w,group:navigation.group,dashboard:dashboard)
                     } else {
                         Section(localized("システム状況")) {
                             Picker(localized("更新間隔"),selection:$prefs.interval) {
@@ -156,12 +154,20 @@ private struct DisplayControls: View {
             Text(localized(secondary ? "補助表示" : "メイン表示"))
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:6) {
                 ForEach(choices,id:\.self) { choice in
-                    let sample = applying(choice, secondary:secondary, to:options)
+                    var sample: WidgetOptions {
+                        var result = options
+                        result.chart = choice ?? .label
+                        result.auxiliary = false
+                        return result
+                    }
                     Button {
                         edit { $0 = applying(choice, secondary:secondary, to:$0) }
                     } label: {
                         VStack(spacing:3) {
-                            StripPreview(dashboard:dashboard,widget:widget,options:sample)
+                            Group {
+                                if choice == nil { Text("—").foregroundStyle(.secondary) }
+                                else { StripPreview(dashboard:dashboard,widget:widget,options:sample) }
+                            }
                                 .frame(width:widget.width,height:dashboard.previewHeight(for:group))
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)

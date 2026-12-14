@@ -1,6 +1,7 @@
 import AppKit
 import AudioToolbox
 import CoreAudio
+import CoreWLAN
 import IOKit.ps
 import SystemConfiguration
 
@@ -14,7 +15,8 @@ enum Widget: String, CaseIterable, Identifiable, Codable {
     var width: CGFloat {
         switch self {
         case .clock: return 72
-        case .network, .disk: return 58
+        case .network: return 80
+        case .disk: return 64
         default: return 37
         }
     }
@@ -63,6 +65,7 @@ struct Reading: Equatable {
     var parts: [Double] = []
     var level: Double? = nil
     var symbol: String? = nil
+    var signalLevel: Double? = nil
     var accessorySymbol: String? = nil
     var chargeMinutes: Int? = nil
     var batteryOnAC: Bool? = nil
@@ -100,6 +103,12 @@ func rate(_ bytes: Double) -> String {
     let (unit,scale) = bytes >= 999.5e6 ? ("GB/s",1e9) : bytes >= 999.5e3 ? ("MB/s",1e6) : ("KB/s",1e3)
     let value = bytes / scale
     return String(format:value < 99.95 ? "%.1f " : "%.0f ",value) + unit
+}
+
+func transferRates(_ values: [Double]) -> [String] {
+    let peak = values.max() ?? 0
+    let (unit, scale): (String, Double) = peak >= 999.5e6 ? ("GB/s", 1e9) : peak >= 999.5e3 ? ("MB/s", 1e6) : peak >= 999.5 ? ("KB/s", 1e3) : ("B/s", 1)
+    return values.map { String(format: scale == 1 || peak / scale >= 99.95 ? "%.0f %@" : "%.1f %@", $0 / scale, unit) }
 }
 
 struct TransferScale {
@@ -232,7 +241,13 @@ final class Sampler {
             let i = p.pointee
             guard String(cString: i.ifa_name) == name, i.ifa_addr?.pointee.sa_family == UInt8(AF_LINK), let data = i.ifa_data else { continue }
             let d = data.assumingMemoryBound(to: if_data.self).pointee
-            return transfer(.network, UInt64(d.ifi_ibytes), UInt64(d.ifi_obytes), source: name, labels: (localized("受信"),localized("送信")))
+            var reading = transfer(.network, UInt64(d.ifi_ibytes), UInt64(d.ifi_obytes), source: name, labels: (localized("受信"),localized("送信")))
+            if let wifi = CWWiFiClient.shared().interface(), wifi.interfaceName == name {
+                let rssi = wifi.rssiValue()
+                reading?.symbol = "wifi"
+                reading?.signalLevel = rssi >= -55 ? 1 : rssi >= -67 ? 0.66 : 0.33
+            } else { reading?.symbol = "network" }
+            return reading
         }
         return nil
     }
