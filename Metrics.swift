@@ -15,7 +15,7 @@ enum Widget: String, CaseIterable, Identifiable, Codable {
     var width: CGFloat {
         switch self {
         case .clock: return 72
-        case .network: return 80
+        case .network: return 64
         case .disk: return 64
         default: return 37
         }
@@ -242,11 +242,12 @@ final class Sampler {
             guard String(cString: i.ifa_name) == name, i.ifa_addr?.pointee.sa_family == UInt8(AF_LINK), let data = i.ifa_data else { continue }
             let d = data.assumingMemoryBound(to: if_data.self).pointee
             var reading = transfer(.network, UInt64(d.ifi_ibytes), UInt64(d.ifi_obytes), source: name, labels: (localized("受信"),localized("送信")))
+                ?? Reading(value:"—", detail:name)
             if let wifi = CWWiFiClient.shared().interface(), wifi.interfaceName == name {
                 let rssi = wifi.rssiValue()
-                reading?.symbol = "wifi"
-                reading?.signalLevel = rssi >= -55 ? 1 : rssi >= -67 ? 0.66 : 0.33
-            } else { reading?.symbol = "network" }
+                reading.symbol = "wifi"
+                reading.signalLevel = rssi >= -55 ? 1 : rssi >= -67 ? 0.66 : 0.33
+            } else { reading.symbol = "cable.connector" }
             return reading
         }
         return nil

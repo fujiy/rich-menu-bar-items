@@ -8,6 +8,9 @@ for (bytes,expected) in [(0.0,"0 B/s"),(999,"999 B/s"),(1000,"1.0 KB/s"),
 precondition(transferRates([1000, 2500000]) == ["0.0 MB/s", "2.5 MB/s"])
 precondition(transferRates([10, 999]) == ["10 B/s", "999 B/s"])
 
+precondition(Chart.available(for:.network).contains(.connection))
+precondition(!Chart.available(for:.disk).contains(.connection))
+
 var scale = TransferScale()
 precondition(scale.update(peak:100,now:0) == 100)
 precondition(scale.update(peak:1,now:5) == 50)

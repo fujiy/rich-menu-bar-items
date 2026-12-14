@@ -5,9 +5,11 @@ import SwiftUI
 enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
+    case connection = "接続状態アイコン"
 
     static func available(for widget: Widget) -> [Self] {
-        widget.showsUtilization ? allCases : [.value, .pie, .line, .label]
+        if widget == .network { return [.value, .pie, .line, .label, .connection] }
+        return widget.showsUtilization ? [.value, .pie, .line, .label, .filledLabel, .filledValue] : [.value, .pie, .line, .label]
     }
 }
 
@@ -288,18 +290,16 @@ final class Strip: NSView {
                 NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
             } else { text(r?.value ?? "—", 11*scale, auxiliary) }
         default:
-            let iconWidth: CGFloat = w == .network ? 18 : 0
-            if w == .network { symbol(r?.symbol ?? "wifi.slash", in: CGRect(x:content.minX,y:content.midY-8,width:iconWidth,height:16), signalLevel:r?.signalLevel) }
-            let primaryRect = CGRect(x:primary.minX+iconWidth,y:primary.minY,width:primary.width-iconWidth,height:primary.height)
-            let auxiliaryRect = CGRect(x:auxiliary.minX+iconWidth,y:auxiliary.minY,width:auxiliary.width-iconWidth,height:auxiliary.height)
-            drawMetric(primaryStyle, widget: w, reading: r, in: primaryRect, size: 16*scale)
-            if secondary { drawMetric(secondaryStyle, widget: w, reading: r, in: auxiliaryRect, size: 11*scale) }
+            drawMetric(primaryStyle, widget: w, reading: r, in: primary, size: 16*scale)
+            if secondary { drawMetric(secondaryStyle, widget: w, reading: r, in: auxiliary, size: 11*scale) }
         }
     }
 
     private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat) {
         guard rect.height > 0 else { return }
         switch style {
+        case .connection:
+            symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
             if let reading { pie(reading.parts,in:rect) } else { text("—",min(size,rect.height),rect) }
         case .line:

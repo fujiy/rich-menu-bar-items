@@ -17,7 +17,7 @@ struct SettingsView: View {
             List(selection: $navigation.selection) {
                 Label(localized("共通設定"), systemImage:"gearshape").tag("共通設定")
                 Section(localized("ウィジェット")) {
-                    ForEach(prefs.orderedWidgets) { w in
+                    ForEach(Array(prefs.orderedWidgets.reversed())) { w in
                         HStack {
                             Text(localized(w.rawValue))
                             Spacer()
@@ -26,9 +26,9 @@ struct SettingsView: View {
                             })).labelsHidden().toggleStyle(.switch).controlSize(.mini)
                         }.tag(w.rawValue)
                     }.onMove { indices, destination in
-                        var order = prefs.orderedWidgets
+                        var order = Array(prefs.orderedWidgets.reversed())
                         order.move(fromOffsets:indices,toOffset:destination)
-                        prefs.reorder?(order)
+                        prefs.reorder?(Array(order.reversed()))
                     }
                 }
             }.listStyle(.sidebar).frame(width:205)
