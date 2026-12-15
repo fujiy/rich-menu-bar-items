@@ -8,9 +8,10 @@ enum Chart: String, CaseIterable, Codable {
     case connection = "接続状態アイコン"
     case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
     case temperature = "温度", systemPower = "システム電力", inputPower = "入力電力"
+    case systemPowerHistory = "消費電力グラフ"
 
     static func available(for widget: Widget) -> [Self] {
-        if widget == .battery { return [.batteryIcon, .batteryPercent, .temperature, .systemPower, .inputPower] }
+        if widget == .battery { return [.batteryIcon, .batteryPercent, .temperature, .systemPower, .inputPower, .systemPowerHistory] }
         var styles: [Self] = [.value, .pie, .line, .label]
         if widget.showsUtilization { styles += [.filledLabel, .filledValue] }
         if widget == .cpu || widget == .gpu { styles.append(.temperature) }
@@ -18,12 +19,22 @@ enum Chart: String, CaseIterable, Codable {
         return styles
     }
 
-    var isSensor: Bool {
-        self == .temperature || self == .systemPower || self == .inputPower
+    var showsHistory: Bool {
+        self == .line || self == .systemPowerHistory
     }
 
     // Leave room for three digits and a unit at the full primary text size.
-    var sensorWidth: CGFloat { isSensor ? 56 : 0 }
+    var sensorWidth: CGFloat {
+        switch self {
+        case .temperature, .systemPower, .inputPower: return 56
+        default: return 0
+        }
+    }
+
+    func sensorText(_ reading: Reading?) -> String {
+        let format = self == .temperature ? "%.0f °C" : "%.0f W"
+        return reading?.sensors[self].map { localized(format,$0) } ?? "—"
+    }
 }
 
 private struct LegacyDisplayLayout: Decodable {
@@ -130,6 +141,8 @@ private struct SamplePoint {
     var upper: Double? = nil
     var lower: Double? = nil
     var parts: [Double]? = nil
+    var systemPower: Double? = nil
+    var batteryPowerState: BatteryPowerState? = nil
 }
 
 final class Strip: NSView {
@@ -139,6 +152,7 @@ final class Strip: NSView {
         didSet { if oldValue != widget { transferScale = TransferScale() } }
     }
     var detailChart = false
+    var powerHistory = false
     var previewOptions: WidgetOptions?
     init(_ dashboard: Dashboard) {
         self.dashboard = dashboard
@@ -261,7 +275,7 @@ final class Strip: NSView {
             return
         }
         if detailChart {
-            history(w,in:bounds.insetBy(dx:1,dy:2))
+            history(w,in:bounds.insetBy(dx:1,dy:2), systemPower:powerHistory)
             return
         }
         guard let options = previewOptions ?? window?.screen.map({
@@ -321,17 +335,15 @@ final class Strip: NSView {
         case .batteryPercent:
             metricText(reading?.value ?? "—",size,rect,.regular)
         case .temperature, .systemPower, .inputPower:
-            let value = reading?.sensors[style]
-            let format = style == .temperature ? "%.0f °C" : "%.0f W"
             let width = min(style.sensorWidth, bounds.width) - 2
             let valueRect = CGRect(x:rect.midX-width/2,y:rect.minY,width:width,height:rect.height)
-            metricText(value.map { localized(format,$0) } ?? "—",size,valueRect,widget == .battery ? .regular : .medium)
+            metricText(style.sensorText(reading),size,valueRect,widget == .battery ? .regular : .medium)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
             if let reading { pie(reading.parts,in:rect) } else { text("—",min(size,rect.height),rect) }
-        case .line:
-            history(widget,in:rect.insetBy(dx:3,dy:min(2,rect.height/4)))
+        case .line, .systemPowerHistory:
+            history(widget,in:rect.insetBy(dx:3,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
         case .value where widget.isTransfer:
             let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
             let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
@@ -384,11 +396,43 @@ final class Strip: NSView {
             start = end
         }
     }
-    private func history(_ w: Widget, in rect: CGRect) {
+    private func history(_ w: Widget, in bounds: CGRect, systemPower: Bool = false) {
         let points = dashboard.history[w] ?? []
         let duration = detailChart ? 600 : Double(dashboard.prefs.minutes * 60)
         let now = ProcessInfo.processInfo.systemUptime
         let samples = points.filter { now-$0.time <= duration }
+        let gap = Double(dashboard.prefs.interval) * 2.5
+        var rect = bounds
+        let batteryDetail = detailChart && w == .battery
+        let powerPeak = systemPower ? samples.compactMap(\.systemPower).max() : nil
+        let powerCeiling = max(5, ceil((powerPeak ?? 0) / 5) * 5)
+        if batteryDetail {
+            guard samples.contains(where:{ (systemPower ? $0.systemPower : $0.value) != nil }) else {
+                text("—",12,bounds)
+                return
+            }
+            if !systemPower {
+                let band = CGRect(x:bounds.minX,y:bounds.minY,width:bounds.width-43,height:4)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current?.shouldAntialias = false
+                for (index, sample) in samples.enumerated() {
+                    guard let state = sample.batteryPowerState else { continue }
+                    let next = index + 1 < samples.count ? samples[index + 1].time : now
+                    let end = min(next,sample.time+gap)
+                    let x = band.maxX - (now-sample.time)/duration*band.width
+                    state.color.setFill()
+                    CGRect(x:x,y:band.minY,width:(end-sample.time)/duration*band.width,height:band.height).fill()
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                rect.origin.y += 8
+                rect.size.height -= 8
+            }
+            rect.size.width -= 43
+            let upperLabel = systemPower ? localized("%.0f W",powerCeiling) : "100%"
+            let lowerLabel = systemPower ? "0 W" : "0%"
+            text(upperLabel,10,CGRect(x:rect.maxX,y:rect.maxY-10,width:43,height:10))
+            text(lowerLabel,10,CGRect(x:rect.maxX,y:rect.minY,width:43,height:10))
+        }
         if detailChart && (w == .cpu || w == .ram) {
             stackedHistory(samples, widget:w, in:rect, now:now, duration:duration)
             return
@@ -396,7 +440,7 @@ final class Strip: NSView {
         let bidirectional = w.isTransfer
         let baseline = bidirectional ? rect.midY : rect.minY
         let peak = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
-        let ceiling = bidirectional ? transferScale.update(peak:peak,now:now) : 1
+        let ceiling = systemPower ? powerCeiling : bidirectional ? transferScale.update(peak:peak,now:now) : 1
         let height = bidirectional ? rect.height / 2 : rect.height
         inkColor.withAlphaComponent(0.23).setStroke()
         NSBezierPath.strokeLine(from: CGPoint(x: rect.minX, y: baseline), to: CGPoint(x: rect.maxX, y: baseline))
@@ -405,7 +449,7 @@ final class Strip: NSView {
             var previousTime: Double?
             for sample in samples {
                 if let value = sample[keyPath: field] {
-                    if let previousTime, sample.time - previousTime > Double(dashboard.prefs.interval) * 2.5 {
+                    if let previousTime, sample.time - previousTime > gap {
                         drawHistorySegment(segment, baseline: baseline)
                         segment.removeAll(keepingCapacity: true)
                     }
@@ -424,7 +468,7 @@ final class Strip: NSView {
             drawSeries(\.upper, direction: 1)
             drawSeries(\.lower, direction: -1)
         } else {
-            drawSeries(\.value, direction: 1)
+            drawSeries(systemPower ? \.systemPower : \.value, direction: 1)
         }
     }
 
@@ -588,20 +632,15 @@ final class Dashboard: NSObject, NSMenuDelegate {
 
     private func sensorStyles(for widgets: Set<Widget>) -> [Widget:Set<Chart>] {
         var result: [Widget:Set<Chart>] = [:]
-        for widget in widgets {
-            let supported = Chart.available(for:widget).filter(\.isSensor)
-            if settings?.isVisible == true, widget == previewWidget {
-                if !supported.isEmpty { result[widget] = Set(supported) }
-                continue
+        for widget in [Widget.cpu,.gpu] where widgets.contains(widget) { result[widget] = [.temperature] }
+        if widgets.contains(.battery) {
+            result[.battery] = [.temperature, .systemPower]
+            let showInput = DisplayGroup.allCases.contains { group in
+                let options = prefs.options(for:.battery,group:group)
+                return options.chart == .inputPower || (options.auxiliary == true && options.secondaryChart == .inputPower)
             }
-            for group in DisplayGroup.allCases {
-                let options = prefs.options(for:widget,group:group)
-                if let chart = options.chart, supported.contains(chart) {
-                    result[widget,default:[]].insert(chart)
-                }
-                if options.auxiliary == true, let chart = options.secondaryChart, supported.contains(chart) {
-                    result[widget,default:[]].insert(chart)
-                }
+            if showInput || (settings?.isVisible == true && previewWidget == .battery) {
+                result[.battery]?.insert(.inputPower)
             }
         }
         return result
@@ -647,14 +686,18 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 let changed = enabled.filter { samples[$0] != readings[$0] }
                 readings = samples
                 history = history.filter { enabled.contains($0.key) }
-                for w in enabled where w.isMetric {
+                for w in enabled where w.isMetric || w == .battery {
                     let sample = samples[w]
                     let first = sample?.parts.first
                     let second = sample?.parts.dropFirst().first
+                    let batteryState = sample.flatMap { reading in
+                        reading.batteryOnAC.map { BatteryPowerState(onAC:$0,charging:reading.batteryCharging) }
+                    }
                     history[w,default:[]].append(SamplePoint(time: now, value: sample?.level,
                                                              upper: w == .network ? second : first,
                                                              lower: w == .network ? first : second,
-                                                             parts: sample.map { Array($0.parts.prefix(w == .cpu ? 2 : w == .ram ? 3 : 0)) }))
+                                                             parts: sample.map { Array($0.parts.prefix(w == .cpu ? 2 : w == .ram ? 3 : 0)) },
+                                                             systemPower:sample?.sensors[.systemPower], batteryPowerState:batteryState))
                     history[w]?.removeAll { now - $0.time > 600 }
                 }
                 refreshDetails()
@@ -667,9 +710,9 @@ final class Dashboard: NSObject, NSMenuDelegate {
             guard let widget = strip.widget else { return }
             if changed?.contains(widget) != false {
                 strip.needsDisplay = true
-            } else if advanceHistory && widget.isMetric {
+            } else if advanceHistory {
                 let style = strip.previewOptions ?? strip.window?.screen.map { prefs.options(for:widget,group:DisplayGroup($0)) }
-                if style?.chart == .line || (style?.auxiliary == true && style?.secondaryChart == .line) {
+                if style?.chart?.showsHistory == true || (style?.auxiliary == true && style?.secondaryChart?.showsHistory == true) {
                     strip.needsDisplay = true
                 }
             }
@@ -868,11 +911,14 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     private weak var activeMenu: NSMenu?
     private func refreshDetails() {
-        guard let menu = activeMenu, let view = menu.items.first?.view as? MetricMenu,
-              let slot = items.first(where:{ $0.value.menu === menu })?.key else { return }
+        guard let menu = activeMenu, let slot = items.first(where:{ $0.value.menu === menu })?.key else { return }
         let widget = prefs.assignments[slot]
-        let cutoff = ProcessInfo.processInfo.systemUptime - 600
-        view.update(readings[widget],values:(history[widget] ?? []).compactMap { $0.time >= cutoff ? $0.value : nil })
+        if let view = menu.items.first?.view as? MetricMenu {
+            let cutoff = ProcessInfo.processInfo.systemUptime - 600
+            view.update(readings[widget],values:(history[widget] ?? []).compactMap { $0.time >= cutoff ? $0.value : nil })
+        } else if let view = menu.items.first?.view as? BatteryMenu {
+            view.update(readings[widget])
+        }
     }
     func menuWillOpen(_ menu: NSMenu) {
         activeMenu = menu
@@ -910,21 +956,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         } else if w == .battery {
             let r = readings[.battery]
-            let title = NSTextField(labelWithString: localized("バッテリー"))
-            title.font = .boldSystemFont(ofSize: 13)
-            title.setContentHuggingPriority(.defaultLow, for: .horizontal)
-            let percent = NSTextField(labelWithString: r?.value ?? "—")
-            percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-            percent.textColor = .secondaryLabelColor
-            percent.setContentHuggingPriority(.required, for: .horizontal)
-            let heading = NSStackView(views: [title, percent])
-            heading.frame = NSRect(x: 0, y: 0, width: 286, height: 28)
-            heading.autoresizingMask = [.width]
-            heading.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
-            heading.alignment = .centerY
-            heading.distribution = .fill
+            let view = BatteryMenu(dashboard:self)
+            view.update(r)
             let headerItem = NSMenuItem()
-            headerItem.view = heading
+            headerItem.view = view
             menu.addItem(headerItem)
             if let r {
                 if let ac = r.batteryOnAC {

@@ -32,6 +32,7 @@ final class MetricMenu: NSView {
     private var stats = [NSTextField]()
     private var rows = [(NSTextField,NSTextField)]()
     private var detail = NSTextField()
+    private var temperature: NSTextField?
     private var nextRanking = 0.0
     private var loading = false
     override var isFlipped: Bool { true }
@@ -40,7 +41,10 @@ final class MetricMenu: NSView {
         self.widget = widget
         chart = Strip(dashboard)
         super.init(frame:NSRect(x:0,y:0,width:332,height:widget == .gpu ? 198 : 362))
-        label(widget.rawValue,14,6,130,bold:true)
+        label(widget.rawValue,14,6,44,bold:true)
+        if widget == .cpu || widget == .gpu {
+            temperature = label("",62,6,146)
+        }
         label(localized("直近10分"),148,6,170,align:.right)
         chart.widget = widget
         chart.detailChart = true
@@ -71,22 +75,10 @@ final class MetricMenu: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    @discardableResult
-    private func label(_ title:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,
-                       bold:Bool = false,align:NSTextAlignment = .left) -> NSTextField {
-        let field = NSTextField(labelWithString:title)
-        field.frame = NSRect(x:x,y:y,width:width,height:20)
-        field.font = .monospacedDigitSystemFont(ofSize:bold ? 13 : 12,weight:bold ? .semibold : .regular)
-        field.textColor = bold ? .labelColor : .secondaryLabelColor
-        field.alignment = align
-        field.lineBreakMode = .byTruncatingTail
-        addSubview(field)
-        return field
-    }
-
     func update(_ reading: Reading?, values: [Double]) {
         chart.needsDisplay = true
         detail.stringValue = reading?.detail ?? "—"
+        temperature?.stringValue = localized("温度：%@",Chart.temperature.sensorText(reading))
         let average = values.isEmpty ? nil : values.reduce(0,+) / Double(values.count)
         for (label,value) in zip(stats,[reading?.level,average,values.max()]) {
             label.stringValue = value.map { String(format:"%.0f%%",$0*100) } ?? "—"
@@ -113,5 +105,64 @@ final class MetricMenu: NSView {
                 }
             }
         }
+    }
+}
+
+final class BatteryMenu: NSView {
+    private let levelChart: Strip
+    private let powerChart: Strip
+    private var temperature = NSTextField()
+    private var level = NSTextField()
+    private var power = NSTextField()
+    override var isFlipped: Bool { true }
+
+    init(dashboard: Dashboard) {
+        levelChart = Strip(dashboard)
+        powerChart = Strip(dashboard)
+        super.init(frame:NSRect(x:0,y:0,width:348,height:265))
+        label(localized("バッテリー"),14,6,146,bold:true)
+        temperature = label("",160,6,174,align:.right)
+        label(localized("直近10分"),164,30,170,align:.right)
+        level = label("",14,30,150,bold:true)
+        power = label("",14,150,320,bold:true)
+        for (chart, y) in [(levelChart, 51), (powerChart, 174)] {
+            chart.widget = .battery
+            chart.detailChart = true
+            chart.frame = NSRect(x:14,y:y,width:320,height:82)
+            addSubview(chart)
+        }
+        powerChart.powerHistory = true
+        var legendX: CGFloat = 14
+        for state in [BatteryPowerState.charging, .pluggedIn, .onBattery] {
+            let item = label("● " + state.label,legendX,131,334-legendX)
+            item.textColor = state.color
+            item.sizeToFit()
+            legendX = item.frame.maxX + 12
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(_ reading: Reading?) {
+        temperature.stringValue = localized("温度：%@",Chart.temperature.sensorText(reading))
+        level.stringValue = localized("バッテリー残量：%@",reading?.value ?? "—")
+        power.stringValue = localized("システム電力：%@",Chart.systemPower.sensorText(reading))
+        levelChart.needsDisplay = true
+        powerChart.needsDisplay = true
+    }
+}
+
+private extension NSView {
+    @discardableResult
+    func label(_ title:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,
+               bold:Bool = false,align:NSTextAlignment = .left) -> NSTextField {
+        let field = NSTextField(labelWithString:title)
+        field.frame = NSRect(x:x,y:y,width:width,height:20)
+        field.font = .monospacedDigitSystemFont(ofSize:bold ? 13 : 12,weight:bold ? .semibold : .regular)
+        field.textColor = bold ? .labelColor : .secondaryLabelColor
+        field.alignment = align
+        field.lineBreakMode = .byTruncatingTail
+        addSubview(field)
+        return field
     }
 }

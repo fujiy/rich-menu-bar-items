@@ -69,7 +69,32 @@ struct Reading: Equatable {
     var accessorySymbol: String? = nil
     var chargeMinutes: Int? = nil
     var batteryOnAC: Bool? = nil
+    var batteryCharging = false
     var sensors: [Chart:Double] = [:]
+}
+
+enum BatteryPowerState {
+    case charging, pluggedIn, onBattery
+
+    init(onAC: Bool, charging: Bool) {
+        self = charging ? .charging : onAC ? .pluggedIn : .onBattery
+    }
+
+    var label: String {
+        switch self {
+        case .charging: return localized("充電中")
+        case .pluggedIn: return localized("電源接続・充電なし")
+        case .onBattery: return localized("バッテリー駆動")
+        }
+    }
+
+    var color: NSColor {
+        switch self {
+        case .charging: return .systemGreen
+        case .pluggedIn: return .systemBlue
+        case .onBattery: return .systemOrange
+        }
+    }
 }
 
 enum EnergyMode: Int {
@@ -279,7 +304,7 @@ final class Sampler {
             let charged = d[kIOPSIsChargedKey] as? Bool == true
             let state = charging ? "充電中" : ac ? (charged ? "充電完了" : "電源接続・充電停止中") : "バッテリー駆動"
             let minutes = d[kIOPSTimeToFullChargeKey] as? Int
-            return Reading(value: percent(fraction), detail: localized(state), level: fraction, accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac)
+            return Reading(value: percent(fraction), detail: localized(state), level: fraction, accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac, batteryCharging: charging)
         }
         return nil
     }

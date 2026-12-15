@@ -11,9 +11,13 @@ precondition(transferRates([10, 999]) == ["10 B/s", "999 B/s"])
 precondition(Chart.available(for:.network).contains(.connection))
 precondition(!Chart.available(for:.disk).contains(.connection))
 precondition(Widget.allCases.filter { Chart.available(for:$0).contains(.temperature) } == [.battery, .cpu, .gpu])
-for style in [Chart.systemPower, .inputPower] {
+for style in [Chart.systemPower, .inputPower, .systemPowerHistory] {
     precondition(Widget.allCases.filter { Chart.available(for:$0).contains(style) } == [.battery])
 }
+precondition(Chart.systemPowerHistory.showsHistory)
+precondition(BatteryPowerState(onAC:true,charging:true) == .charging)
+precondition(BatteryPowerState(onAC:true,charging:false) == .pluggedIn)
+precondition(BatteryPowerState(onAC:false,charging:false) == .onBattery)
 
 var scale = TransferScale()
 precondition(scale.update(peak:100,now:0) == 100)
@@ -39,11 +43,12 @@ precondition(battery.chart == .batteryIcon && battery.secondaryChart == .battery
 precondition(battery.auxiliary == true && preferences.options(for:.battery,group:.external).auxiliary == false)
 preferences.warnings = true
 preferences.options[DisplayGroup.builtin.rawValue] = [
-    Widget.battery.rawValue: WidgetOptions(chart:.systemPower, secondaryChart:.inputPower),
+    Widget.battery.rawValue: WidgetOptions(chart:.systemPowerHistory, secondaryChart:.inputPower),
     Widget.cpu.rawValue: WidgetOptions(chart:.temperature)
 ]
 precondition(Preferences(defaults).warnings)
 let restored = Preferences(defaults)
+precondition(restored.options(for:.battery,group:.builtin).chart == .systemPowerHistory)
 precondition(restored.options(for:.battery,group:.builtin).secondaryChart == .inputPower)
 precondition(restored.options(for:.cpu,group:.builtin).chart == .temperature)
 precondition(restored.options(for:.battery,group:.external).chart == .batteryIcon)

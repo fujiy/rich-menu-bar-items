@@ -110,3 +110,8 @@
 "温度" = "Temperature";
 "システム電力" = "System power";
 "入力電力" = "Input power";
+"消費電力グラフ" = "Power history";
+"温度：%@" = "Temperature: %@";
+"バッテリー残量：%@" = "Battery level: %@";
+"システム電力：%@" = "System power: %@";
+"電源接続・充電なし" = "Plugged in, not charging";
