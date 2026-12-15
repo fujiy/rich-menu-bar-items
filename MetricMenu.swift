@@ -119,22 +119,23 @@ final class BatteryMenu: NSView {
     init(dashboard: Dashboard) {
         levelChart = Strip(dashboard)
         powerChart = Strip(dashboard)
-        super.init(frame:NSRect(x:0,y:0,width:348,height:265))
+        super.init(frame:NSRect(x:0,y:0,width:348,height:278))
         label(localized("バッテリー"),14,6,146,bold:true)
         temperature = label("",160,6,174,align:.right)
-        label(localized("直近10分"),164,30,170,align:.right)
+        label(localized("直近24時間・15分平均"),164,30,170,align:.right)
         level = label("",14,30,150,bold:true)
-        power = label("",14,150,320,bold:true)
-        for (chart, y) in [(levelChart, 51), (powerChart, 174)] {
+        power = label("",14,163,190,bold:true)
+        label(localized("直近10分"),212,163,122,align:.right)
+        for (chart, y) in [(levelChart, 51), (powerChart, 187)] {
             chart.widget = .battery
             chart.detailChart = true
-            chart.frame = NSRect(x:14,y:y,width:320,height:82)
+            chart.frame = NSRect(x:14,y:y,width:320,height:chart === levelChart ? 95 : 82)
             addSubview(chart)
         }
         powerChart.powerHistory = true
         var legendX: CGFloat = 14
         for state in [BatteryPowerState.charging, .pluggedIn, .onBattery] {
-            let item = label("● " + state.label,legendX,131,334-legendX)
+            let item = label("● " + state.label,legendX,144,334-legendX)
             item.textColor = state.color
             item.sizeToFit()
             legendX = item.frame.maxX + 12

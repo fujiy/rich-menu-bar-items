@@ -115,3 +115,5 @@
 "バッテリー残量：%@" = "Battery level: %@";
 "システム電力：%@" = "System power: %@";
 "電源接続・充電なし" = "Plugged in, not charging";
+"直近24時間・15分平均" = "Last 24 hours · 15-min avg";
+"24時間前" = "24 h ago";

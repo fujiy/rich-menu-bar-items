@@ -142,7 +142,6 @@ private struct SamplePoint {
     var lower: Double? = nil
     var parts: [Double]? = nil
     var systemPower: Double? = nil
-    var batteryPowerState: BatteryPowerState? = nil
 }
 
 final class Strip: NSView {
@@ -275,7 +274,11 @@ final class Strip: NSView {
             return
         }
         if detailChart {
-            history(w,in:bounds.insetBy(dx:1,dy:2), systemPower:powerHistory)
+            if w == .battery && !powerHistory {
+                batteryLevelHistory(in:bounds.insetBy(dx:1,dy:2))
+            } else {
+                history(w,in:bounds.insetBy(dx:1,dy:2), systemPower:powerHistory)
+            }
             return
         }
         guard let options = previewOptions ?? window?.screen.map({
@@ -396,6 +399,39 @@ final class Strip: NSView {
             start = end
         }
     }
+
+    private func batteryLevelHistory(in bounds: CGRect) {
+        let plot = CGRect(x:bounds.minX,y:bounds.minY+13,width:bounds.width-43,height:bounds.height-13)
+        if let history = dashboard.batteryHistory {
+            let duration = BatteryHistorySnapshot.duration
+            func x(_ time: Date) -> CGFloat {
+                plot.minX + plot.width * min(1,max(0,time.timeIntervalSince(history.start)/duration))
+            }
+            for interval in history.states {
+                interval.state.color.withAlphaComponent(0.24).setFill()
+                CGRect(x:x(interval.start),y:plot.minY,width:x(interval.end)-x(interval.start),height:plot.height).fill()
+            }
+            inkColor.withAlphaComponent(0.82).setFill()
+            for bucket in history.buckets {
+                let start = x(bucket.start), end = x(bucket.start + BatteryHistorySnapshot.bucketDuration)
+                guard end > start else { continue }
+                let spacing = min(0.7,(end-start)*0.3)
+                CGRect(x:start+spacing/2,y:plot.minY,width:end-start-spacing,height:max(1,plot.height*bucket.average)).fill()
+            }
+        } else {
+            text("—",12,plot)
+        }
+        for fraction in [0.0, 0.5, 1.0] {
+            let y = plot.minY + fraction * plot.height
+            inkColor.withAlphaComponent(0.2).setStroke()
+            NSBezierPath.strokeLine(from:CGPoint(x:plot.minX,y:y),to:CGPoint(x:plot.maxX,y:y))
+            let labelY = min(plot.maxY-10,max(plot.minY,y-5))
+            text(localized("%.0f%%",fraction*100),10,CGRect(x:plot.maxX,y:labelY,width:43,height:10))
+        }
+        text(localized("24時間前"),10,CGRect(x:plot.minX,y:bounds.minY,width:60,height:11))
+        text(localized("現在"),10,CGRect(x:plot.maxX-44,y:bounds.minY,width:44,height:11))
+    }
+
     private func history(_ w: Widget, in bounds: CGRect, systemPower: Bool = false) {
         let points = dashboard.history[w] ?? []
         let duration = detailChart ? 600 : Double(dashboard.prefs.minutes * 60)
@@ -403,35 +439,16 @@ final class Strip: NSView {
         let samples = points.filter { now-$0.time <= duration }
         let gap = Double(dashboard.prefs.interval) * 2.5
         var rect = bounds
-        let batteryDetail = detailChart && w == .battery
         let powerPeak = systemPower ? samples.compactMap(\.systemPower).max() : nil
         let powerCeiling = max(5, ceil((powerPeak ?? 0) / 5) * 5)
-        if batteryDetail {
-            guard samples.contains(where:{ (systemPower ? $0.systemPower : $0.value) != nil }) else {
+        if detailChart && systemPower {
+            guard powerPeak != nil else {
                 text("—",12,bounds)
                 return
             }
-            if !systemPower {
-                let band = CGRect(x:bounds.minX,y:bounds.minY,width:bounds.width-43,height:4)
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current?.shouldAntialias = false
-                for (index, sample) in samples.enumerated() {
-                    guard let state = sample.batteryPowerState else { continue }
-                    let next = index + 1 < samples.count ? samples[index + 1].time : now
-                    let end = min(next,sample.time+gap)
-                    let x = band.maxX - (now-sample.time)/duration*band.width
-                    state.color.setFill()
-                    CGRect(x:x,y:band.minY,width:(end-sample.time)/duration*band.width,height:band.height).fill()
-                }
-                NSGraphicsContext.restoreGraphicsState()
-                rect.origin.y += 8
-                rect.size.height -= 8
-            }
             rect.size.width -= 43
-            let upperLabel = systemPower ? localized("%.0f W",powerCeiling) : "100%"
-            let lowerLabel = systemPower ? "0 W" : "0%"
-            text(upperLabel,10,CGRect(x:rect.maxX,y:rect.maxY-10,width:43,height:10))
-            text(lowerLabel,10,CGRect(x:rect.maxX,y:rect.minY,width:43,height:10))
+            text(localized("%.0f W",powerCeiling),10,CGRect(x:rect.maxX,y:rect.maxY-10,width:43,height:10))
+            text("0 W",10,CGRect(x:rect.maxX,y:rect.minY,width:43,height:10))
         }
         if detailChart && (w == .cpu || w == .ram) {
             stackedHistory(samples, widget:w, in:rect, now:now, duration:duration)
@@ -525,6 +542,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private let wifi = WiFiControls()
     private let sampler = Sampler()
     private let queue = DispatchQueue(label:"RichMenuBarItems.metrics",qos:.utility)
+    private let batteryHistoryQueue = DispatchQueue(label:"RichMenuBarItems.batteryHistory",qos:.utility)
+    private lazy var batteryHistoryStore = BatteryHistoryStore()
+    private var publishedBatteryHistory = false
+    fileprivate var batteryHistory: BatteryHistorySnapshot?
     private var warnings = [Widget:SustainedWarning]()
     private var busy = false
     private var nextSample = 0.0
@@ -665,7 +686,12 @@ final class Dashboard: NSObject, NSMenuDelegate {
         let sensors = sensorStyles(for:enabled)
         let showWarnings = prefs.warnings
         queue.async { [self] in
-            var samples = sampler.sample(enabled, sensors:sensors)
+            var samples = sampler.sample(enabled.union([.battery]), sensors:sensors)
+            if let battery = samples[.battery], let level = battery.level, let ac = battery.batteryOnAC {
+                let state = BatteryPowerState(onAC:ac,charging:battery.batteryCharging)
+                recordBatteryHistory(level:level,state:state,time:Date())
+            }
+            if !enabled.contains(.battery) { samples.removeValue(forKey:.battery) }
             let pressure = showWarnings && enabled.contains(.ram) ? WarningColor.memoryPressure() : nil
             DispatchQueue.main.async { [self] in
                 busy = false
@@ -690,18 +716,27 @@ final class Dashboard: NSObject, NSMenuDelegate {
                     let sample = samples[w]
                     let first = sample?.parts.first
                     let second = sample?.parts.dropFirst().first
-                    let batteryState = sample.flatMap { reading in
-                        reading.batteryOnAC.map { BatteryPowerState(onAC:$0,charging:reading.batteryCharging) }
-                    }
                     history[w,default:[]].append(SamplePoint(time: now, value: sample?.level,
                                                              upper: w == .network ? second : first,
                                                              lower: w == .network ? first : second,
                                                              parts: sample.map { Array($0.parts.prefix(w == .cpu ? 2 : w == .ram ? 3 : 0)) },
-                                                             systemPower:sample?.sensors[.systemPower], batteryPowerState:batteryState))
+                                                             systemPower:sample?.sensors[.systemPower]))
                     history[w]?.removeAll { now - $0.time > 600 }
                 }
                 refreshDetails()
                 redraw(changed,advanceHistory:true)
+            }
+        }
+    }
+    private func recordBatteryHistory(level: Double, state: BatteryPowerState, time: Date) {
+        batteryHistoryQueue.async { [weak self] in
+            guard let self else { return }
+            let updated = batteryHistoryStore.record(level:level,state:state,at:time)
+            guard let snapshot = updated ?? (publishedBatteryHistory ? nil : batteryHistoryStore.snapshot(at:time)) else { return }
+            publishedBatteryHistory = true
+            DispatchQueue.main.async { [weak self] in
+                self?.batteryHistory = snapshot
+                self?.refreshDetails()
             }
         }
     }

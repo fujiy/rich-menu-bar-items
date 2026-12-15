@@ -73,7 +73,7 @@ struct Reading: Equatable {
     var sensors: [Chart:Double] = [:]
 }
 
-enum BatteryPowerState {
+enum BatteryPowerState: String, Codable {
     case charging, pluggedIn, onBattery
 
     init(onAC: Bool, charging: Bool) {

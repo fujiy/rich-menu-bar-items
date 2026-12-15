@@ -19,6 +19,30 @@ precondition(BatteryPowerState(onAC:true,charging:true) == .charging)
 precondition(BatteryPowerState(onAC:true,charging:false) == .pluggedIn)
 precondition(BatteryPowerState(onAC:false,charging:false) == .onBattery)
 
+let importedBattery = BatteryHistoryStore.logPoints("""
+2026-12-15 12:00:03 +0900 Sleep Using AC (Charge:55%)
+2026-12-15 12:00:20 +0900 Wake Using AC (Charge:60%)
+2026-12-15 12:04:00 +0900 Wake Using BATT (Charge:80%)
+2026-12-15 12:15:00 +0900 Wake Using AC (Charge:90%)
+""")
+precondition(importedBattery.count == 3 && importedBattery.allSatisfy { $0.state == nil })
+let historyStart = importedBattery[2].time - 15*60
+let historyNow = historyStart + 25*60
+let quarterHours = BatteryHistorySnapshot(points:importedBattery,now:historyNow)
+precondition(quarterHours.buckets.count == 2 && quarterHours.buckets[0].start == historyStart)
+precondition(abs(quarterHours.buckets[0].average - 0.7) < 0.0001 && quarterHours.states.isEmpty)
+let testFile = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at:testFile) }
+let store = BatteryHistoryStore(file:testFile,readLog:{ "" })
+_ = store.record(level:0.8,state:.charging,at:historyStart)
+precondition(store.record(level:0.81,state:.charging,at:historyStart+25) == nil)
+_ = store.record(level:0.82,state:.pluggedIn,at:historyStart+35)
+_ = store.record(level:0.81,state:.onBattery,at:historyStart+600)
+let reloaded = BatteryHistoryStore(file:testFile,readLog:{ fatalError("Log was already imported") })
+let persisted = reloaded.snapshot(at:historyNow)
+precondition(persisted.states.count == 1 && persisted.states[0].state == .charging && persisted.states[0].end == historyStart+35)
+precondition(abs(persisted.buckets[0].average - 0.815) < 0.0001)
+
 var scale = TransferScale()
 precondition(scale.update(peak:100,now:0) == 100)
 precondition(scale.update(peak:1,now:5) == 50)
