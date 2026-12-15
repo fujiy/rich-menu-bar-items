@@ -6,10 +6,20 @@ enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
     case connection = "接続状態アイコン"
+    case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
+    case temperature = "温度", systemPower = "システム電力", inputPower = "入力電力"
 
     static func available(for widget: Widget) -> [Self] {
-        if widget == .network { return [.value, .pie, .line, .label, .connection] }
-        return widget.showsUtilization ? [.value, .pie, .line, .label, .filledLabel, .filledValue] : [.value, .pie, .line, .label]
+        if widget == .battery { return [.batteryIcon, .batteryPercent, .temperature, .systemPower, .inputPower] }
+        var styles: [Self] = [.value, .pie, .line, .label]
+        if widget.showsUtilization { styles += [.filledLabel, .filledValue] }
+        if widget == .cpu || widget == .gpu { styles.append(.temperature) }
+        if widget == .network { styles.append(.connection) }
+        return styles
+    }
+
+    var isSensor: Bool {
+        self == .temperature || self == .systemPower || self == .inputPower
     }
 }
 
@@ -52,8 +62,8 @@ final class Preferences: ObservableObject {
         let override = options[group.rawValue]?[w.rawValue] ?? WidgetOptions()
         var resolved = override
         resolved.auxiliary = override.auxiliary ?? (group == .builtin)
-        resolved.chart = override.chart ?? chart(w)
-        resolved.secondaryChart = override.secondaryChart ?? .label
+        resolved.chart = override.chart ?? (w == .battery ? .batteryIcon : chart(w))
+        resolved.secondaryChart = override.secondaryChart ?? (w == .battery ? .batteryPercent : .label)
         return resolved
     }
     func slotWidth(for widget: Widget) -> CGFloat {
@@ -278,11 +288,10 @@ final class Strip: NSView {
             let strings = dashboard.timeStrings()
             text(strings.0, min(CGFloat(options.clockSize ?? 15),primary.height), primary, .medium)
             if secondary { text(strings.1, 11*scale, auxiliary) }
-        case .battery, .sound:
-            symbol(r?.symbol ?? (w == .sound ? "speaker" : "battery.0percent"), in: primary,
-                   overlay: r?.accessorySymbol, batteryLevel: w == .battery ? r?.level : nil)
+        case .sound:
+            symbol(r?.symbol ?? "speaker", in: primary)
             guard secondary else { return }
-            if w == .sound, let v = r?.level {
+            if let v = r?.level {
                 let track = CGRect(x:auxiliary.midX-13,y:auxiliary.midY-2,width:26,height:4)
                 inkColor.withAlphaComponent(0.23).setFill()
                 NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
@@ -298,6 +307,14 @@ final class Strip: NSView {
     private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat) {
         guard rect.height > 0 else { return }
         switch style {
+        case .batteryIcon:
+            symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
+        case .batteryPercent:
+            metricText(reading?.value ?? "—",size,rect,.regular)
+        case .temperature, .systemPower, .inputPower:
+            let value = reading?.sensors[style]
+            let format = style == .temperature ? "%.0f °C" : "%.0f W"
+            metricText(value.map { localized(format,$0) } ?? "—",size,rect,.medium)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
@@ -552,10 +569,31 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var lastClockUnit = -1
     private var nextLayoutCheck = 0.0
     private var sampledWidgets: Set<Widget> {
-        if settings?.isVisible == true, let previewWidget, previewWidget.isMetric {
+        if settings?.isVisible == true, let previewWidget, previewWidget.isMetric || previewWidget == .battery {
             return selected.union([previewWidget])
         }
         return selected
+    }
+
+    private func sensorStyles(for widgets: Set<Widget>) -> [Widget:Set<Chart>] {
+        var result: [Widget:Set<Chart>] = [:]
+        for widget in widgets {
+            let supported = Chart.available(for:widget).filter(\.isSensor)
+            if settings?.isVisible == true, widget == previewWidget {
+                if !supported.isEmpty { result[widget] = Set(supported) }
+                continue
+            }
+            for group in DisplayGroup.allCases {
+                let options = prefs.options(for:widget,group:group)
+                if let chart = options.chart, supported.contains(chart) {
+                    result[widget,default:[]].insert(chart)
+                }
+                if options.auxiliary == true, let chart = options.secondaryChart, supported.contains(chart) {
+                    result[widget,default:[]].insert(chart)
+                }
+            }
+        }
+        return result
     }
 
     private func tick() {
@@ -574,13 +612,15 @@ final class Dashboard: NSObject, NSMenuDelegate {
         busy = true
         nextSample = now + Double(prefs.interval)
         let enabled = sampledWidgets
+        let sensors = sensorStyles(for:enabled)
         let showWarnings = prefs.warnings
         queue.async { [self] in
-            var samples = sampler.sample(enabled)
+            var samples = sampler.sample(enabled, sensors:sensors)
             let pressure = showWarnings && enabled.contains(.ram) ? WarningColor.memoryPressure() : nil
             DispatchQueue.main.async { [self] in
                 busy = false
-                guard enabled == sampledWidgets, showWarnings == prefs.warnings else { nextSample = 0; return }
+                guard enabled == sampledWidgets, showWarnings == prefs.warnings,
+                      sensors == sensorStyles(for:enabled) else { nextSample = 0; return }
                 if showWarnings {
                     for w in [Widget.cpu,.ram,.battery] {
                         guard let reading = samples[w], let level = reading.level else { warnings[w] = nil; continue }

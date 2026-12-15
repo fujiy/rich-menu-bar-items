@@ -10,6 +10,10 @@ precondition(transferRates([10, 999]) == ["10 B/s", "999 B/s"])
 
 precondition(Chart.available(for:.network).contains(.connection))
 precondition(!Chart.available(for:.disk).contains(.connection))
+precondition(Widget.allCases.filter { Chart.available(for:$0).contains(.temperature) } == [.battery, .cpu, .gpu])
+for style in [Chart.systemPower, .inputPower] {
+    precondition(Widget.allCases.filter { Chart.available(for:$0).contains(style) } == [.battery])
+}
 
 var scale = TransferScale()
 precondition(scale.update(peak:100,now:0) == 100)
@@ -30,6 +34,17 @@ let defaults = UserDefaults(suiteName:suite)!
 defer { defaults.removePersistentDomain(forName:suite) }
 let preferences = Preferences(defaults)
 precondition(!preferences.warnings)
+let battery = preferences.options(for:.battery,group:.builtin)
+precondition(battery.chart == .batteryIcon && battery.secondaryChart == .batteryPercent)
+precondition(battery.auxiliary == true && preferences.options(for:.battery,group:.external).auxiliary == false)
 preferences.warnings = true
+preferences.options[DisplayGroup.builtin.rawValue] = [
+    Widget.battery.rawValue: WidgetOptions(chart:.systemPower, secondaryChart:.inputPower),
+    Widget.cpu.rawValue: WidgetOptions(chart:.temperature)
+]
 precondition(Preferences(defaults).warnings)
+let restored = Preferences(defaults)
+precondition(restored.options(for:.battery,group:.builtin).secondaryChart == .inputPower)
+precondition(restored.options(for:.cpu,group:.builtin).chart == .temperature)
+precondition(restored.options(for:.battery,group:.external).chart == .batteryIcon)
 print("Checks passed")

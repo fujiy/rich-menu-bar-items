@@ -128,7 +128,7 @@ private struct DisplayControls: View {
 
     var body: some View {
         Section(localized(group.rawValue)) {
-            if widget.isMetric {
+            if widget.isMetric || widget == .battery {
                 styles(secondary:false)
                 styles(secondary:true)
             } else {

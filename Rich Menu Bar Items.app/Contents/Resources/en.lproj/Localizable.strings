@@ -105,3 +105,8 @@
 "圧縮" = "Compressed";
 
 "接続状態アイコン" = "Connection icon";
+"バッテリーアイコン" = "Battery icon";
+"バッテリー残量" = "Battery percentage";
+"温度" = "Temperature";
+"システム電力" = "System power";
+"入力電力" = "Input power";

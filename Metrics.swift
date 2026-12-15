@@ -69,6 +69,7 @@ struct Reading: Equatable {
     var accessorySymbol: String? = nil
     var chargeMinutes: Int? = nil
     var batteryOnAC: Bool? = nil
+    var sensors: [Chart:Double] = [:]
 }
 
 enum EnergyMode: Int {
@@ -125,6 +126,7 @@ struct TransferScale {
 
 final class Sampler {
     private let host = mach_host_self()
+    private let smc = SMCSensors()
     deinit { mach_port_deallocate(mach_task_self_, host) }
     private var cpuTicks: [UInt32]?
     private var transfers: [Widget: (UInt64, UInt64, Double, String)] = [:]
@@ -132,7 +134,7 @@ final class Sampler {
     private var energyModeOnAC: Bool?
     private var nextEnergyModeRead: TimeInterval = 0
 
-    func sample(_ enabled: Set<Widget>) -> [Widget: Reading] {
+    func sample(_ enabled: Set<Widget>, sensors: [Widget:Set<Chart>]) -> [Widget: Reading] {
         var result: [Widget: Reading] = [:]
         for w in enabled {
             switch w {
@@ -145,6 +147,17 @@ final class Sampler {
             case .battery: result[w] = battery()
             case .sound: result[w] = sound()
             }
+            guard let styles = sensors[w] else { continue }
+            var reading = result[w] ?? Reading(value:"—", detail:"")
+            for style in styles {
+                switch style {
+                case .temperature: reading.sensors[style] = smc.temperature(for:w)
+                case .systemPower: reading.sensors[style] = smc.power("PSTR")
+                case .inputPower where reading.batteryOnAC != false: reading.sensors[style] = smc.power("PDTR")
+                default: break
+                }
+            }
+            if !reading.sensors.isEmpty { result[w] = reading }
         }
         if !enabled.contains(.cpu) { cpuTicks = nil }
         transfers = transfers.filter { enabled.contains($0.key) }
