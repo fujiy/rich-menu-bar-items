@@ -964,10 +964,9 @@ final class Dashboard: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         menu.addItem(withTitle:localized("設定…"),action:#selector(showSettings),keyEquivalent:",").target = self
-        menu.addItem(withTitle:localized("終了"),action:#selector(quit),keyEquivalent:"q").target = self
+        menu.addItem(withTitle:localized("終了"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q").target = NSApp
     }
     @objc private func toggleUTC() { prefs.utc.toggle() }
-    @objc private func quit() { NSApp.terminate(nil) }
     @objc func showSettings() { openSettingsPage(for:nil) }
     func openSettingsPage(for widget: Widget?) {
         if let widget {
