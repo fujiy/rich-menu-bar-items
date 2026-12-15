@@ -21,6 +21,9 @@ enum Chart: String, CaseIterable, Codable {
     var isSensor: Bool {
         self == .temperature || self == .systemPower || self == .inputPower
     }
+
+    // Leave room for three digits and a unit at the full primary text size.
+    var sensorWidth: CGFloat { isSensor ? 56 : 0 }
 }
 
 private struct LegacyDisplayLayout: Decodable {
@@ -43,6 +46,10 @@ struct WidgetOptions: Codable {
     var chart: Chart?
     var secondaryChart: Chart?
     var secondaryAbove: Bool?
+
+    func contentWidth(for widget: Widget) -> CGFloat {
+        max(widget.width, chart?.sensorWidth ?? 0, auxiliary == true ? (secondaryChart?.sensorWidth ?? 0) : 0)
+    }
 }
 
 final class Preferences: ObservableObject {
@@ -67,7 +74,9 @@ final class Preferences: ObservableObject {
         return resolved
     }
     func slotWidth(for widget: Widget) -> CGFloat {
-        widget.width + CGFloat(iconSpacing)
+        // AppKit shares a status item length across screens.
+        let width = DisplayGroup.allCases.map { options(for:widget,group:$0).contentWidth(for:widget) }.max() ?? widget.width
+        return width + CGFloat(iconSpacing)
     }
     // Index identifies a physical status item. Its assigned widget can move independently.
     @Published var assignments: [Widget] { didSet { save() } }
@@ -314,7 +323,9 @@ final class Strip: NSView {
         case .temperature, .systemPower, .inputPower:
             let value = reading?.sensors[style]
             let format = style == .temperature ? "%.0f °C" : "%.0f W"
-            metricText(value.map { localized(format,$0) } ?? "—",size,rect,.medium)
+            let width = min(style.sensorWidth, bounds.width) - 2
+            let valueRect = CGRect(x:rect.midX-width/2,y:rect.minY,width:width,height:rect.height)
+            metricText(value.map { localized(format,$0) } ?? "—",size,valueRect,widget == .battery ? .regular : .medium)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:

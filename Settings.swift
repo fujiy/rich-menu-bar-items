@@ -168,7 +168,7 @@ private struct DisplayControls: View {
                                 if choice == nil { Text("—").foregroundStyle(.secondary) }
                                 else { StripPreview(dashboard:dashboard,widget:widget,options:sample) }
                             }
-                                .frame(width:widget.width,height:dashboard.previewHeight(for:group))
+                                .frame(width:sample.contentWidth(for:widget),height:dashboard.previewHeight(for:group))
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                             Text(localized(choice?.rawValue ?? "なし"))
