@@ -1,0 +1,44 @@
+Resources/en.lproj/Localizable.strings
+  s_46bfe50f6db769::t_4539a618ccedd6 108-112
+Settings.swift
+  s_46bfe50f6db769::t_8bd2a7283391ad 131
+Tests/main.swift
+  s_46bfe50f6db769::t_19e48ab2ca301e 13-16,37-39,41-44,46-49
+"Rich Menu Bar Items.app/Contents/_CodeSignature/CodeResources"
+  s_46bfe50f6db769::t_229599b38dde15 20,38,59,77
+"Rich Menu Bar Items.app/Contents/Resources/en.lproj/Localizable.strings"
+  s_46bfe50f6db769::t_229599b38dde15 108-112
+SMCSensors.swift
+  s_46bfe50f6db769::t_d9df3adf031963 1-138
+Makefile
+  s_46bfe50f6db769::t_e28672462bb521 4
+Dashboard.swift
+  s_46bfe50f6db769::t_34deab48d8711b 9-10,13-22,65-66,291-292,294,310-317,572,578-598,615,618,622-623
+Metrics.swift
+  s_46bfe50f6db769::t_fe3b5c3f6a00cc 72,129,137,150-160
+Resources/ja.lproj/Localizable.strings
+  s_46bfe50f6db769::t_4539a618ccedd6 108-112
+"Rich Menu Bar Items.app/Contents/Resources/ja.lproj/Localizable.strings"
+  s_46bfe50f6db769::t_229599b38dde15 108-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfbebea521519670c79e2fbcdd90c25950c693e3",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_46bfe50f6db769": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27827-6a43-7c42-9f0b-6be95d812166",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
