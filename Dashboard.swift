@@ -75,16 +75,33 @@ struct WidgetOptions: Codable {
     var secondaryChart: Chart?
     var secondaryAbove: Bool?
     var elements: Set<Chart>?
+    var secondaryElements: Set<Chart>?
+    var showsBar: Bool?
 
-    func rowElements(for widget: Widget) -> [Chart] {
-        Chart.available(for:widget).filter { $0 != .bar && elements?.contains($0) == true }
+    var activeElements: Set<Chart> {
+        (elements ?? []).union(secondaryElements ?? [])
+    }
+
+    var hasContent: Bool {
+        elements == nil || showsBar == true || !activeElements.isEmpty
+    }
+
+    func rowElements(for widget: Widget, secondary: Bool = false) -> [Chart] {
+        let selection = secondary ? secondaryElements : elements
+        return Chart.available(for:widget).filter { $0 != .bar && selection?.contains($0) == true }
+    }
+
+    static func rowWidth(_ row: [Chart], for widget: Widget) -> CGFloat {
+        guard !row.isEmpty else { return 0 }
+        return row.reduce(0) { $0 + $1.width(for:widget) } + CGFloat(row.count - 1) * elementSpacing
     }
 
     func contentWidth(for widget: Widget) -> CGFloat {
         if elements == nil { return widget.width }
-        let row = rowElements(for:widget)
-        if row.isEmpty { return elements?.contains(.bar) == true ? widget.width : 0 }
-        return row.reduce(2) { $0 + $1.width(for:widget) } + CGFloat(row.count - 1) * Self.elementSpacing
+        let width = max(Self.rowWidth(rowElements(for:widget),for:widget),
+                        Self.rowWidth(rowElements(for:widget,secondary:true),for:widget))
+        if width == 0 { return showsBar == true ? widget.width : 0 }
+        return width + 2
     }
 }
 
@@ -105,11 +122,16 @@ final class Preferences: ObservableObject {
         let override = options[group.rawValue]?[w.rawValue] ?? WidgetOptions()
         var resolved = override
         resolved.auxiliary = override.auxiliary ?? (group == .builtin)
-        if override.elements == nil, w.isMetric || w == .battery {
+        if override.secondaryElements == nil, w.isMetric || w == .battery {
             let primary = override.chart ?? (w == .battery ? .batteryIcon : chart(w))
             let secondary = override.secondaryChart ?? (w == .battery ? .batteryPercent : .label)
-            let legacy = primary.displayElements + (resolved.auxiliary == true ? secondary.displayElements : [])
-            resolved.elements = Set(legacy).intersection(Chart.available(for:w))
+            let legacyPrimary = Set(primary.displayElements)
+            let legacySecondary = Set(resolved.auxiliary == true ? secondary.displayElements : [])
+            let enabled = (override.elements ?? legacyPrimary.union(legacySecondary)).intersection(Chart.available(for:w))
+            // Restore the old row assignments for items kept in the single-row settings.
+            resolved.secondaryElements = enabled.intersection(legacySecondary).subtracting([.bar])
+            resolved.elements = enabled.subtracting(legacySecondary.subtracting(legacyPrimary)).subtracting([.bar])
+            resolved.showsBar = enabled.contains(.bar)
         }
         return resolved
     }
@@ -315,7 +337,7 @@ final class Strip: NSView {
         }) else { return }
         let reading = dashboard.readings[w]
         if options.elements != nil {
-            drawMetricRow(w, options:options, reading:reading, size:16*scale)
+            drawMetricRows(w, options:options, reading:reading, scale:scale)
             return
         }
         let secondary = options.auxiliary == true
@@ -349,24 +371,54 @@ final class Strip: NSView {
         }
     }
 
-    private func drawMetricRow(_ widget: Widget, options: WidgetOptions, reading: Reading?, size: CGFloat) {
+    private func drawMetricRows(_ widget: Widget, options: WidgetOptions, reading: Reading?, scale: CGFloat) {
         let width = options.contentWidth(for:widget)
         guard width > 0 else { return }
-        let row = CGRect(x:bounds.midX-width/2+1,y:6,width:width-2,height:bounds.height-12)
-        if options.elements?.contains(.bar) == true {
+        let primary = options.rowElements(for:widget)
+        let secondary = options.rowElements(for:widget,secondary:true)
+        let twoRows = !primary.isEmpty && !secondary.isEmpty
+        let primaryTransfer = widget.isTransfer && primary.contains(.value)
+        let secondaryTransfer = widget.isTransfer && secondary.contains(.value)
+        let hasTransfer = primaryTransfer || secondaryTransfer
+        let topPadding: CGFloat = hasTransfer ? 2 : 6
+        let bottomPadding = twoRows && !hasTransfer ? 3 * scale : topPadding
+        let content = CGRect(x:bounds.midX-width/2+1,y:bottomPadding,width:width-2,
+                             height:bounds.height-topPadding-bottomPadding)
+        if options.showsBar == true {
             inkColor.withAlphaComponent(0.08).setFill()
-            row.fill()
+            content.fill()
             if let level = reading?.level {
                 inkColor.withAlphaComponent(0.22).setFill()
-                CGRect(x:row.minX,y:row.minY,width:row.width,height:row.height * min(1,max(0,level))).fill()
+                CGRect(x:content.minX,y:content.minY,width:content.width,
+                       height:content.height * min(1,max(0,level))).fill()
             }
         }
-        var x = row.minX
-        for element in options.rowElements(for:widget) {
+        guard twoRows else {
+            drawMetricRow(primary.isEmpty ? secondary : primary, widget:widget, reading:reading, in:content, size:16*scale)
+            return
+        }
+        let gap = scale
+        let rowHeight = content.height - gap
+        let secondaryShare: CGFloat
+        if primaryTransfer { secondaryShare = secondaryTransfer ? 0.5 : 0.30 }
+        else { secondaryShare = secondaryTransfer ? 0.64 : 1 / 2.6 }
+        let secondaryHeight = rowHeight * secondaryShare
+        let primaryHeight = rowHeight - secondaryHeight
+        let secondaryAbove = options.secondaryAbove == true
+        let primaryRect = CGRect(x:content.minX,y:content.minY + (secondaryAbove ? 0 : secondaryHeight+gap),
+                                 width:content.width,height:primaryHeight)
+        let secondaryRect = CGRect(x:content.minX,y:content.minY + (secondaryAbove ? primaryHeight+gap : 0),
+                                   width:content.width,height:secondaryHeight)
+        drawMetricRow(primary, widget:widget, reading:reading, in:primaryRect, size:16*scale)
+        drawMetricRow(secondary, widget:widget, reading:reading, in:secondaryRect, size:11*scale)
+    }
+
+    private func drawMetricRow(_ elements: [Chart], widget: Widget, reading: Reading?, in row: CGRect, size: CGFloat) {
+        var x = row.midX - WidgetOptions.rowWidth(elements,for:widget)/2
+        for element in elements {
             let elementWidth = element.width(for:widget)
             let rect = CGRect(x:x,y:row.minY,width:elementWidth,height:row.height)
-            let elementRect = element == .value && widget.isTransfer ? rect.insetBy(dx:0,dy:-4) : rect
-            drawMetric(element, widget:widget, reading:reading, in:elementRect, size:size)
+            drawMetric(element, widget:widget, reading:reading, in:rect, size:size)
             x += elementWidth + WidgetOptions.elementSpacing
         }
     }
@@ -640,7 +692,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     @objc private func configure() {
         let oldSelected = selected
         selected = prefs.enabled.filter { widget in
-            DisplayGroup.allCases.contains { prefs.options(for:widget,group:$0).elements?.isEmpty != true }
+            DisplayGroup.allCases.contains { prefs.options(for:widget,group:$0).hasContent }
         }
         if (!items.isEmpty || fallback != nil) && oldSelected != selected { alignAfterVisibilityChange = true }
         for slot in prefs.assignments.indices.reversed() {
@@ -695,9 +747,11 @@ final class Dashboard: NSObject, NSMenuDelegate {
         if widgets.contains(.battery) {
             result[.battery] = [.temperature, .systemPower]
             let showInput = DisplayGroup.allCases.contains { group in
-                prefs.options(for:.battery,group:group).elements?.contains(.inputPower) == true
+                prefs.options(for:.battery,group:group).activeElements.contains(.inputPower)
             }
-            if showInput { result[.battery]?.insert(.inputPower) }
+            if showInput || (settings?.isVisible == true && previewWidget == .battery) {
+                result[.battery]?.insert(.inputPower)
+            }
         }
         return result
     }
@@ -782,7 +836,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 strip.needsDisplay = true
             } else if advanceHistory {
                 let style = strip.previewOptions ?? strip.window?.screen.map { prefs.options(for:widget,group:DisplayGroup($0)) }
-                if style?.elements?.contains(where: \.showsHistory) == true {
+                if style?.activeElements.contains(where: \.showsHistory) == true {
                     strip.needsDisplay = true
                 }
             }
@@ -900,7 +954,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
             for screen in screens {
                 guard let id = screen.deviceDescription[number] as? CGDirectDisplayID else { continue }
                 let key = PanelKey(screen:id,slot:slot)
-                guard prefs.options(for:widget,group:DisplayGroup(screen)).elements?.isEmpty != true,
+                guard prefs.options(for:widget,group:DisplayGroup(screen)).hasContent,
                       let anchor = anchors[key] ?? current else {
                     panels[key]?.orderOut(nil)
                     continue

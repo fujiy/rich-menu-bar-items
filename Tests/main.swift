@@ -63,7 +63,7 @@ defer { defaults.removePersistentDomain(forName:suite) }
 let preferences = Preferences(defaults)
 precondition(!preferences.warnings)
 let battery = preferences.options(for:.battery,group:.builtin)
-precondition(battery.elements == [.batteryIcon, .batteryPercent])
+precondition(battery.elements == [.batteryIcon] && battery.secondaryElements == [.batteryPercent])
 precondition(preferences.options(for:.battery,group:.external).elements == [.batteryIcon])
 preferences.warnings = true
 preferences.options[DisplayGroup.builtin.rawValue] = [
@@ -72,16 +72,26 @@ preferences.options[DisplayGroup.builtin.rawValue] = [
 ]
 precondition(Preferences(defaults).warnings)
 let restored = Preferences(defaults)
-precondition(restored.options(for:.battery,group:.builtin).elements == [.systemPowerHistory, .inputPower])
-precondition(restored.options(for:.cpu,group:.builtin).elements == [.value, .temperature, .bar])
+let restoredBattery = restored.options(for:.battery,group:.builtin)
+precondition(restoredBattery.elements == [.systemPowerHistory] && restoredBattery.secondaryElements == [.inputPower])
+let restoredCPU = restored.options(for:.cpu,group:.builtin)
+precondition(restoredCPU.elements == [.value] && restoredCPU.secondaryElements == [.temperature])
+precondition(restoredCPU.secondaryAbove == true && restoredCPU.showsBar == true)
 precondition(restored.options(for:.battery,group:.external).elements == [.batteryIcon])
-let cpu = WidgetOptions(elements:[.line, .temperature, .label, .bar, .value, .pie])
+restored.options[DisplayGroup.builtin.rawValue]?[Widget.cpu.rawValue]?.elements = [.label, .temperature, .line]
+let migrated = restored.options(for:.cpu,group:.builtin)
+precondition(migrated.elements == [.label, .line] && migrated.secondaryElements == [.temperature])
+precondition(migrated.showsBar == false)
+
+let cpu = WidgetOptions(elements:[.label, .value, .temperature, .line], secondaryElements:[.value, .pie], showsBar:true)
 restored.options[DisplayGroup.builtin.rawValue]?[Widget.cpu.rawValue] = cpu
-restored.options[DisplayGroup.external.rawValue] = [Widget.cpu.rawValue: WidgetOptions(elements:[])]
+restored.options[DisplayGroup.external.rawValue] = [Widget.cpu.rawValue: WidgetOptions(elements:[],secondaryElements:[])]
 let updated = Preferences(defaults)
 let builtinCPU = updated.options(for:.cpu,group:.builtin)
 precondition(builtinCPU.elements == cpu.elements)
-precondition(builtinCPU.rowElements(for:.cpu) == [.label, .value, .temperature, .pie, .line])
+precondition(builtinCPU.rowElements(for:.cpu) == [.label, .value, .temperature, .line])
+precondition(builtinCPU.rowElements(for:.cpu,secondary:true) == [.value, .pie])
+precondition(builtinCPU.showsBar == true)
 precondition(updated.options(for:.cpu,group:.external).contentWidth(for:.cpu) == 0)
 precondition(updated.slotWidth(for:.cpu) == builtinCPU.contentWidth(for:.cpu))
 print("Checks passed")

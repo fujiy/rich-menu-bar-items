@@ -79,7 +79,7 @@ struct SettingsView: View {
                                 Toggle(localized("UTCで表示"),isOn:$prefs.utc)
                             }
                         }
-                        DisplayControls(prefs:prefs,widget:w,group:navigation.group)
+                        DisplayControls(prefs:prefs,widget:w,group:navigation.group,dashboard:dashboard)
                     } else {
                         Section(localized("システム状況")) {
                             Picker(localized("更新間隔"),selection:$prefs.interval) {
@@ -108,6 +108,7 @@ private struct DisplayControls: View {
     @ObservedObject var prefs: Preferences
     let widget: Widget
     let group: DisplayGroup
+    unowned let dashboard: Dashboard
 
     private func binding<T>(_ key: WritableKeyPath<WidgetOptions,T?>, fallback: T) -> Binding<T> {
         Binding(get: {
@@ -118,7 +119,7 @@ private struct DisplayControls: View {
     }
 
     private func edit(_ update: (inout WidgetOptions) -> Void) {
-        var value = prefs.options[group.rawValue]?[widget.rawValue] ?? WidgetOptions()
+        var value = options
         update(&value)
         prefs.options[group.rawValue,default:[:]][widget.rawValue] = value
     }
@@ -126,33 +127,76 @@ private struct DisplayControls: View {
     private var options: WidgetOptions { prefs.options(for:widget,group:group) }
 
     var body: some View {
-        Section(localized(group.rawValue)) {
-            if options.elements != nil {
-                ForEach(Chart.available(for:widget),id:\.self) { element in
-                    Toggle(localized(element.rawValue), isOn: Binding(get: {
-                        options.elements?.contains(element) == true
-                    }, set: { enabled in
-                        var updated = options.elements ?? []
-                        if enabled { updated.insert(element) }
-                        else { updated.remove(element) }
-                        edit { $0.elements = updated }
-                    }))
-                    .toggleStyle(.checkbox)
-                }
-            } else {
-                Toggle(localized("補助表示"),isOn:binding(\.auxiliary,fallback:group == .builtin))
-                if options.auxiliary == true {
-                    Picker(localized("上下の順序"),selection:binding(\.secondaryAbove,fallback:false)) {
-                        Text(localized("メインが上")).tag(false)
-                        Text(localized("補助が上")).tag(true)
-                    }.pickerStyle(.segmented)
+        if options.elements != nil {
+            Section(localized("メイン表示")) {
+                elements(\.elements)
+            }
+            Section(localized("補助表示")) {
+                elements(\.secondaryElements)
+            }
+            if widget.showsUtilization || hasTwoRows {
+                Section {
+                    if widget.showsUtilization {
+                        Toggle(isOn:binding(\.showsBar,fallback:false)) {
+                            HStack(spacing:8) {
+                                Text(localized(Chart.bar.rawValue))
+                                elementPreview(WidgetOptions(elements:[.label, .value],secondaryElements:[],showsBar:true))
+                            }
+                        }.toggleStyle(.checkbox)
+                    }
+                    if hasTwoRows { rowOrder }
                 }
             }
-            if widget == .clock {
-                let size = binding(\.clockSize,fallback:15)
-                Stepper(localized("時刻の文字サイズ　%d pt",size.wrappedValue),value:size,in:10...20)
+        } else {
+            Section(localized(group.rawValue)) {
+                Toggle(localized("補助表示"),isOn:binding(\.auxiliary,fallback:group == .builtin))
+                if options.auxiliary == true { rowOrder }
+                if widget == .clock {
+                    let size = binding(\.clockSize,fallback:15)
+                    Stepper(localized("時刻の文字サイズ　%d pt",size.wrappedValue),value:size,in:10...20)
+                }
             }
         }
+    }
+
+    private var hasTwoRows: Bool {
+        options.elements?.isEmpty == false && options.secondaryElements?.isEmpty == false
+    }
+
+    private var rowOrder: some View {
+        Picker(localized("上下の順序"),selection:binding(\.secondaryAbove,fallback:false)) {
+            Text(localized("メインが上")).tag(false)
+            Text(localized("補助が上")).tag(true)
+        }.pickerStyle(.segmented)
+    }
+
+    private func elements(_ key: WritableKeyPath<WidgetOptions,Set<Chart>?>) -> some View {
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),spacing:10) {
+            ForEach(Chart.available(for:widget).filter { $0 != .bar },id:\.self) { element in
+                Toggle(isOn:Binding(get: {
+                    options[keyPath:key]?.contains(element) == true
+                }, set: { enabled in
+                    edit { value in
+                        var selected = value[keyPath:key] ?? []
+                        if enabled { selected.insert(element) }
+                        else { selected.remove(element) }
+                        value[keyPath:key] = selected
+                    }
+                })) {
+                    VStack(alignment:.leading,spacing:2) {
+                        elementPreview(WidgetOptions(elements:[element],secondaryElements:[]))
+                        Text(localized(element.rawValue))
+                    }
+                }.toggleStyle(.checkbox)
+            }
+        }.padding(.vertical,3)
+    }
+
+    private func elementPreview(_ sample: WidgetOptions) -> some View {
+        StripPreview(dashboard:dashboard,widget:widget,options:sample)
+            .frame(width:sample.contentWidth(for:widget),height:30)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
