@@ -14,6 +14,20 @@ private func textLine(_ text: String, size: CGFloat, weight: NSFont.Weight,
     return CTLineCreateWithAttributedString(string)
 }
 
+func metricValueLine(_ value: String, size: CGFloat, width: CGFloat, weight: NSFont.Weight,
+                     color: NSColor = .labelColor) -> CTLine {
+    var fontSize = size
+    var line = textLine(value,size:fontSize,weight:weight,color:color,smallerUnit:true)
+    // Recheck the shaped line after resizing because glyph advances can round at smaller sizes.
+    for _ in 0..<3 {
+        let inkWidth = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds).width
+        guard width > 0, inkWidth > width else { break }
+        fontSize *= width / inkWidth
+        line = textLine(value,size:fontSize,weight:weight,color:color,smallerUnit:true)
+    }
+    return line
+}
+
 enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
     case bar = "使用率バー"
@@ -61,8 +75,8 @@ enum Chart: String, CaseIterable, Codable {
         case .pie, .batteryIcon, .connection: return 30
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
-        case .value, .batteryPercent: examples = ["100%"]
-        case .temperature: examples = ["125℃"]
+        case .value, .batteryPercent: examples = ["99%"]
+        case .temperature: examples = ["99℃"]
         case .systemPower, .inputPower: examples = ["999 W"]
         default: return widget.width
         }
@@ -333,7 +347,8 @@ final class Strip: NSView {
     }
 
     private func metricText(_ string: String, size: CGFloat, in rect: CGRect, weight: NSFont.Weight, name: Bool = false) {
-        let line = textLine(string,size:size,weight:weight,color:inkColor,smallerUnit:!name)
+        let line = name ? textLine(string,size:size,weight:weight,color:inkColor)
+            : metricValueLine(string,size:size,width:rect.width,weight:weight,color:inkColor)
         drawText(line,in:rect,alignment:name ? .left : .right)
     }
 

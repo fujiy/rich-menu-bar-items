@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 
 for (bytes,expected) in [(0.0,"0 B/s"),(999,"999 B/s"),(1000,"1.0 KB/s"),
@@ -98,7 +99,7 @@ precondition(updated.slotWidth(for:.cpu) == builtinCPU.contentWidth(for:.cpu,hei
 let graphOnly = WidgetOptions(elements:[.line],secondaryElements:[])
 let minimumGraph = graphOnly.metricRows(for:.cpu,height:45,availableWidth:1).rows[0]
 precondition(minimumGraph.width == Widget.cpu.width)
-let graphAndText = WidgetOptions(elements:[.label, .line],secondaryElements:[.label, .value, .temperature])
+let graphAndText = WidgetOptions(elements:[.label, .line],secondaryElements:[.label, .value, .temperature, .pie])
 let naturalRows = graphAndText.metricRows(for:.cpu,height:45).rows
 precondition(abs(naturalRows[0].width - naturalRows[1].width) < 0.01)
 let widerDisplay = naturalRows[0].width + 24
@@ -109,4 +110,15 @@ precondition(expandedRows[1].width == naturalRows[1].width)
 
 let network = WidgetOptions(elements:[.label, .value],secondaryElements:[]).metricRows(for:.network,height:45).rows[0]
 precondition(network.fontSize == 16 && network.valueFontSize == 10)
+
+for (chart, normal, overflow) in [(Chart.value, "99%", "100%"), (.temperature, "99℃", "125℃")] {
+    let width = chart.width(for:.cpu,size:16)
+    let normalLine = metricValueLine(normal,size:16,width:width,weight:.medium)
+    let fullWidthLine = metricValueLine(normal,size:16,width:100,weight:.medium)
+    let reducedLine = metricValueLine(overflow,size:16,width:width,weight:.medium)
+    let normalBounds = CTLineGetBoundsWithOptions(normalLine,.useGlyphPathBounds)
+    let reducedBounds = CTLineGetBoundsWithOptions(reducedLine,.useGlyphPathBounds)
+    precondition(normalBounds == CTLineGetBoundsWithOptions(fullWidthLine,.useGlyphPathBounds))
+    precondition(reducedBounds.width <= width + 0.01 && reducedBounds.height < normalBounds.height)
+}
 print("Checks passed")
