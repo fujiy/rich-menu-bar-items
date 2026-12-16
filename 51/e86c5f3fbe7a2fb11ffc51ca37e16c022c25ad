@@ -1,0 +1,31 @@
+Settings.swift
+  s_fffd8a61a7f6e0::t_347fa553450291 82,111,140-145,176,184-188,190,193-200
+  s_fffd8a61a7f6e0::t_82d90ecd230f7b 122,130-139,146-147,149-151,153-156,161-175,177-183,189,191-192
+Dashboard.swift
+  s_fffd8a61a7f6e0::t_1d7428b5cbae83 78-79,81-96,101-104,125,128-134,340,374,377-387,389,392-393,396-418,421,695,750,839,957
+  s_fffd8a61a7f6e0::t_347fa553450291 752-753
+  s_fffd8a61a7f6e0::t_c2d6e379362b2f 751
+Tests/main.swift
+  s_fffd8a61a7f6e0::t_73020bfeb19343 66,75-79,81-86,88,92-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "51e86c5f3fbe7a2fb11ffc51ca37e16c022c25ad",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_fffd8a61a7f6e0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27cec-f2cb-7171-9bfe-c60e003ebbfc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
