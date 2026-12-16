@@ -137,12 +137,12 @@ private struct DisplayControls: View {
             if widget.showsUtilization || hasTwoRows {
                 Section {
                     if widget.showsUtilization {
-                        Toggle(isOn:binding(\.showsBar,fallback:false)) {
-                            HStack(spacing:8) {
-                                Text(localized(Chart.bar.rawValue))
-                                elementPreview(WidgetOptions(elements:[.label, .value],secondaryElements:[],showsBar:true))
+                        LazyVGrid(columns:cardColumns,spacing:6) {
+                            elementCard(.bar, sample:WidgetOptions(elements:[.label, .value],secondaryElements:[],showsBar:true),
+                                        enabled:options.showsBar == true) {
+                                edit { $0.showsBar = $0.showsBar != true }
                             }
-                        }.toggleStyle(.checkbox)
+                        }.padding(.vertical,3)
                     }
                     if hasTwoRows { rowOrder }
                 }
@@ -170,33 +170,46 @@ private struct DisplayControls: View {
         }.pickerStyle(.segmented)
     }
 
+    private var cardColumns: [GridItem] {
+        Array(repeating:GridItem(.flexible(),spacing:6),count:4)
+    }
+
     private func elements(_ key: WritableKeyPath<WidgetOptions,Set<Chart>?>) -> some View {
-        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.leading),count:3),spacing:10) {
+        LazyVGrid(columns:cardColumns,spacing:6) {
             ForEach(Chart.available(for:widget).filter { $0 != .bar },id:\.self) { element in
-                Toggle(isOn:Binding(get: {
-                    options[keyPath:key]?.contains(element) == true
-                }, set: { enabled in
+                elementCard(element, sample:WidgetOptions(elements:[element],secondaryElements:[]),
+                            enabled:options[keyPath:key]?.contains(element) == true) {
                     edit { value in
                         var selected = value[keyPath:key] ?? []
-                        if enabled { selected.insert(element) }
-                        else { selected.remove(element) }
+                        if selected.contains(element) { selected.remove(element) }
+                        else { selected.insert(element) }
                         value[keyPath:key] = selected
                     }
-                })) {
-                    VStack(alignment:.leading,spacing:2) {
-                        elementPreview(WidgetOptions(elements:[element],secondaryElements:[]))
-                        Text(localized(element.rawValue))
-                    }
-                }.toggleStyle(.checkbox)
+                }
             }
         }.padding(.vertical,3)
     }
 
-    private func elementPreview(_ sample: WidgetOptions) -> some View {
-        StripPreview(dashboard:dashboard,widget:widget,options:sample)
-            .frame(width:sample.contentWidth(for:widget),height:30)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    private func elementCard(_ element: Chart, sample: WidgetOptions, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action:action) {
+            VStack(spacing:3) {
+                StripPreview(dashboard:dashboard,widget:widget,options:sample)
+                    .frame(width:sample.contentWidth(for:widget),height:30)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                Text(localized(element.rawValue)).font(.caption).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth:.infinity)
+            .padding(.vertical,5)
+            .background(enabled ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.05),
+                        in:RoundedRectangle(cornerRadius:7))
+            .overlay {
+                RoundedRectangle(cornerRadius:7).strokeBorder(enabled ? Color.accentColor : .clear)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(enabled ? .isSelected : [])
     }
 }
 
