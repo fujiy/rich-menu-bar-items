@@ -113,9 +113,9 @@ precondition(network.fontSize == 16 && network.valueFontSize == 10)
 
 for (chart, normal, overflow) in [(Chart.value, "99%", "100%"), (.temperature, "99℃", "125℃")] {
     let width = chart.width(for:.cpu,size:16)
-    let normalLine = metricValueLine(normal,size:16,width:width,weight:.medium)
-    let fullWidthLine = metricValueLine(normal,size:16,width:100,weight:.medium)
-    let reducedLine = metricValueLine(overflow,size:16,width:width,weight:.medium)
+    let normalLine = metricValueLine(normal,size:16,width:width)
+    let fullWidthLine = metricValueLine(normal,size:16,width:100)
+    let reducedLine = metricValueLine(overflow,size:16,width:width)
     let normalBounds = CTLineGetBoundsWithOptions(normalLine,.useGlyphPathBounds)
     let reducedBounds = CTLineGetBoundsWithOptions(reducedLine,.useGlyphPathBounds)
     precondition(normalBounds == CTLineGetBoundsWithOptions(fullWidthLine,.useGlyphPathBounds))

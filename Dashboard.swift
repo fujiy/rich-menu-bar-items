@@ -2,7 +2,7 @@ import AppKit
 import CoreText
 import SwiftUI
 
-private func textLine(_ text: String, size: CGFloat, weight: NSFont.Weight,
+private func textLine(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular,
                       color: NSColor = .labelColor, smallerUnit: Bool = false) -> CTLine {
     let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:weight)
     let string = NSMutableAttributedString(string:text,attributes:[.font:font,.foregroundColor:color])
@@ -14,16 +14,15 @@ private func textLine(_ text: String, size: CGFloat, weight: NSFont.Weight,
     return CTLineCreateWithAttributedString(string)
 }
 
-func metricValueLine(_ value: String, size: CGFloat, width: CGFloat, weight: NSFont.Weight,
-                     color: NSColor = .labelColor) -> CTLine {
+func metricValueLine(_ value: String, size: CGFloat, width: CGFloat, color: NSColor = .labelColor) -> CTLine {
     var fontSize = size
-    var line = textLine(value,size:fontSize,weight:weight,color:color,smallerUnit:true)
+    var line = textLine(value,size:fontSize,color:color,smallerUnit:true)
     // Recheck the shaped line after resizing because glyph advances can round at smaller sizes.
     for _ in 0..<3 {
         let inkWidth = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds).width
         guard width > 0, inkWidth > width else { break }
-        fontSize *= width / inkWidth
-        line = textLine(value,size:fontSize,weight:weight,color:color,smallerUnit:true)
+        fontSize *= 0.995 * width / inkWidth
+        line = textLine(value,size:fontSize,color:color,smallerUnit:true)
     }
     return line
 }
@@ -62,7 +61,7 @@ enum Chart: String, CaseIterable, Codable {
     }
 
     static func transferPrefixWidth(size: CGFloat) -> CGFloat {
-        let width = ["↑", "W"].map { CTLineGetTypographicBounds(textLine($0,size:size,weight:.medium),nil,nil,nil) }.max() ?? 0
+        let width = ["↑", "W"].map { CTLineGetTypographicBounds(textLine($0,size:size),nil,nil,nil) }.max() ?? 0
         return width + 2
     }
 
@@ -70,7 +69,7 @@ enum Chart: String, CaseIterable, Codable {
         let examples: [String]
         switch self {
         case .label:
-            return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size,weight:.regular),
+            return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size),
                                               .useGlyphPathBounds).width
         case .pie, .batteryIcon, .connection: return 30
         case .value where widget.isTransfer:
@@ -80,9 +79,8 @@ enum Chart: String, CaseIterable, Codable {
         case .systemPower, .inputPower: examples = ["999 W"]
         default: return widget.width
         }
-        let weight: NSFont.Weight = widget == .battery ? .regular : .medium
         let valueWidth = examples.map {
-            CTLineGetTypographicBounds(textLine($0,size:size,weight:weight,smallerUnit:true),nil,nil,nil)
+            CTLineGetTypographicBounds(textLine($0,size:size,smallerUnit:true),nil,nil,nil)
         }.max() ?? 0
         return valueWidth + (self == .value && widget.isTransfer ? Self.transferPrefixWidth(size:size) : 0)
     }
@@ -123,12 +121,13 @@ private extension NSScreen {
 struct MetricRow {
     var elements: [(chart: Chart, width: CGFloat)]
     var width: CGFloat {
-        elements.reduce(0) { $0 + $1.width } + CGFloat(max(0,elements.count-1)) * WidgetOptions.elementSpacing
+        elements.reduce(0) { $0 + $1.width } + CGFloat(max(0,elements.count-1)) * spacing
     }
     let y: CGFloat
     let height: CGFloat
     let fontSize: CGFloat
     let valueFontSize: CGFloat
+    let spacing: CGFloat
 
     init(_ charts: [Chart], widget: Widget, y: CGFloat, height: CGFloat, size: CGFloat) {
         self.y = y
@@ -137,6 +136,7 @@ struct MetricRow {
         let valueFontSize = widget.isTransfer ? min(fontSize,height/2,10) : fontSize
         self.fontSize = fontSize
         self.valueFontSize = valueFontSize
+        spacing = CTLineGetTypographicBounds(textLine(" ",size:fontSize),nil,nil,nil)
         elements = charts.map { ($0, $0.width(for:widget,size:$0 == .value ? valueFontSize : fontSize)) }
     }
 
@@ -148,8 +148,6 @@ struct MetricRow {
 }
 
 struct WidgetOptions: Codable {
-    static let elementSpacing: CGFloat = 3
-
     var auxiliary: Bool?
     var clockSize: Int?
     var chart: Chart?
@@ -346,9 +344,9 @@ final class Strip: NSView {
         drawText(textLine(string,size:size,weight:weight,color:inkColor),in:rect)
     }
 
-    private func metricText(_ string: String, size: CGFloat, in rect: CGRect, weight: NSFont.Weight, name: Bool = false) {
-        let line = name ? textLine(string,size:size,weight:weight,color:inkColor)
-            : metricValueLine(string,size:size,width:rect.width,weight:weight,color:inkColor)
+    private func metricText(_ string: String, size: CGFloat, in rect: CGRect, name: Bool = false) {
+        let line = name ? textLine(string,size:size,color:inkColor)
+            : metricValueLine(string,size:size,width:rect.width,color:inkColor)
         drawText(line,in:rect,alignment:name ? .left : .right)
     }
 
@@ -508,18 +506,17 @@ final class Strip: NSView {
                 let rect = CGRect(x:x,y:row.y,width:element.width,height:row.height)
                 let size = element.chart == .value ? row.valueFontSize : row.fontSize
                 drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size)
-                x += element.width + WidgetOptions.elementSpacing
+                x += element.width + row.spacing
             }
         }
     }
 
     private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat) {
-        let weight: NSFont.Weight = widget == .battery ? .regular : .medium
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
         case .temperature, .systemPower, .inputPower:
-            metricText(style.sensorText(reading),size:size,in:rect,weight:weight)
+            metricText(style.sensorText(reading),size:size,in:rect)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
@@ -537,13 +534,13 @@ final class Strip: NSView {
                 let y = rect.maxY-CGFloat(row+1)*height
                 let labelRect = CGRect(x:rect.minX,y:y,width:prefixWidth-2,height:height)
                 let valueRect = CGRect(x:rect.minX+prefixWidth,y:y,width:rect.width-prefixWidth,height:height)
-                metricText(label,size:size,in:labelRect,weight:weight,name:true)
-                metricText(values[index],size:size,in:valueRect,weight:weight)
+                metricText(label,size:size,in:labelRect,name:true)
+                metricText(values[index],size:size,in:valueRect)
             }
         case .value, .batteryPercent:
-            metricText(reading?.value ?? "—",size:size,in:rect,weight:weight)
+            metricText(reading?.value ?? "—",size:size,in:rect)
         case .label:
-            metricText(localized(widget.rawValue),size:size,in:rect,weight:.regular,name:true)
+            metricText(localized(widget.rawValue),size:size,in:rect,name:true)
         case .bar, .filledLabel, .filledValue: break
         }
     }
