@@ -4,6 +4,8 @@ import SwiftUI
 
 enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
+    case bar = "使用率バー"
+    // Retained for decoding older preferences.
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
     case connection = "接続状態アイコン"
     case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
@@ -12,27 +14,40 @@ enum Chart: String, CaseIterable, Codable {
 
     static func available(for widget: Widget) -> [Self] {
         if widget == .battery { return [.batteryIcon, .batteryPercent, .temperature, .systemPower, .inputPower, .systemPowerHistory] }
-        var styles: [Self] = [.value, .pie, .line, .label]
-        if widget.showsUtilization { styles += [.filledLabel, .filledValue] }
+        guard widget.isMetric else { return [] }
+        var styles: [Self] = [.label, .value]
         if widget == .cpu || widget == .gpu { styles.append(.temperature) }
+        styles += [.pie, .line]
         if widget == .network { styles.append(.connection) }
+        if widget.showsUtilization { styles.append(.bar) }
         return styles
+    }
+
+    var displayElements: [Self] {
+        switch self {
+        case .filledLabel: return [.label, .bar]
+        case .filledValue: return [.value, .bar]
+        default: return [self]
+        }
     }
 
     var showsHistory: Bool {
         self == .line || self == .systemPowerHistory
     }
 
-    // Leave room for three digits and a unit at the full primary text size.
-    var sensorWidth: CGFloat {
+    func width(for widget: Widget) -> CGFloat {
         switch self {
+        case .label:
+            let font = NSFont.monospacedDigitSystemFont(ofSize:16 * 0.85,weight:.regular)
+            return ceil((localized(widget.rawValue) as NSString).size(withAttributes:[.font:font]).width) + 2
+        case .pie, .batteryIcon, .connection: return 30
         case .temperature, .systemPower, .inputPower: return 56
-        default: return 0
+        default: return widget.width
         }
     }
 
     func sensorText(_ reading: Reading?) -> String {
-        let format = self == .temperature ? "%.0f °C" : "%.0f W"
+        let format = self == .temperature ? "%.0f℃" : "%.0f W"
         return reading?.sensors[self].map { localized(format,$0) } ?? "—"
     }
 }
@@ -52,14 +67,24 @@ enum DisplayGroup: String, CaseIterable, Codable {
 }
 
 struct WidgetOptions: Codable {
+    static let elementSpacing: CGFloat = 3
+
     var auxiliary: Bool?
     var clockSize: Int?
     var chart: Chart?
     var secondaryChart: Chart?
     var secondaryAbove: Bool?
+    var elements: Set<Chart>?
+
+    func rowElements(for widget: Widget) -> [Chart] {
+        Chart.available(for:widget).filter { $0 != .bar && elements?.contains($0) == true }
+    }
 
     func contentWidth(for widget: Widget) -> CGFloat {
-        max(widget.width, chart?.sensorWidth ?? 0, auxiliary == true ? (secondaryChart?.sensorWidth ?? 0) : 0)
+        if elements == nil { return widget.width }
+        let row = rowElements(for:widget)
+        if row.isEmpty { return elements?.contains(.bar) == true ? widget.width : 0 }
+        return row.reduce(2) { $0 + $1.width(for:widget) } + CGFloat(row.count - 1) * Self.elementSpacing
     }
 }
 
@@ -80,8 +105,12 @@ final class Preferences: ObservableObject {
         let override = options[group.rawValue]?[w.rawValue] ?? WidgetOptions()
         var resolved = override
         resolved.auxiliary = override.auxiliary ?? (group == .builtin)
-        resolved.chart = override.chart ?? (w == .battery ? .batteryIcon : chart(w))
-        resolved.secondaryChart = override.secondaryChart ?? (w == .battery ? .batteryPercent : .label)
+        if override.elements == nil, w.isMetric || w == .battery {
+            let primary = override.chart ?? (w == .battery ? .batteryIcon : chart(w))
+            let secondary = override.secondaryChart ?? (w == .battery ? .batteryPercent : .label)
+            let legacy = primary.displayElements + (resolved.auxiliary == true ? secondary.displayElements : [])
+            resolved.elements = Set(legacy).intersection(Chart.available(for:w))
+        }
         return resolved
     }
     func slotWidth(for widget: Widget) -> CGFloat {
@@ -284,49 +313,61 @@ final class Strip: NSView {
         guard let options = previewOptions ?? window?.screen.map({
             dashboard.prefs.options(for:w,group:DisplayGroup($0))
         }) else { return }
+        let reading = dashboard.readings[w]
+        if options.elements != nil {
+            drawMetricRow(w, options:options, reading:reading, size:16*scale)
+            return
+        }
         let secondary = options.auxiliary == true
         let secondaryAbove = secondary && options.secondaryAbove == true
-        let primaryStyle = options.chart ?? .value
-        let secondaryStyle = options.secondaryChart ?? .label
-        let twoLineValue = w.isTransfer && (primaryStyle == .value || (secondary && secondaryStyle == .value))
-        // In single-row mode the equal insets keep the content on the menu bar centerline.
-        let bottomPadding: CGFloat = twoLineValue ? 2 : secondary ? 3 * scale : 6
-        let topPadding: CGFloat = twoLineValue ? 2 : 6
+        let bottomPadding: CGFloat = secondary ? 3 * scale : 6
         let contentWidth = min(w.width, bounds.width)
-        let content = CGRect(x:bounds.midX-contentWidth/2+1,y:bottomPadding,width:contentWidth-2,height:bounds.height-topPadding-bottomPadding)
+        let content = CGRect(x:bounds.midX-contentWidth/2+1,y:bottomPadding,width:contentWidth-2,height:bounds.height-6-bottomPadding)
         let gap: CGFloat = secondary ? scale : 0
         let availableHeight = content.height-gap
-        let auxiliaryShare: CGFloat
-        if twoLineValue {
-            if secondaryStyle == .value { auxiliaryShare = primaryStyle == .value ? 0.5 : 0.64 }
-            else { auxiliaryShare = 0.30 }
-        } else {
-            auxiliaryShare = 1/2.6
-        }
-        let auxiliaryHeight = secondary ? availableHeight * auxiliaryShare : 0
+        let auxiliaryHeight = secondary ? availableHeight / 2.6 : 0
         let primary = CGRect(x:content.minX, y:content.minY + (secondaryAbove ? 0 : auxiliaryHeight+gap),
                              width:content.width,height:availableHeight-auxiliaryHeight)
         let auxiliary = CGRect(x:content.minX,y:secondaryAbove ? primary.maxY+gap : content.minY,
                                width:content.width,height:auxiliaryHeight)
-        let r = dashboard.readings[w]
         switch w {
         case .clock:
             let strings = dashboard.timeStrings()
             text(strings.0, min(CGFloat(options.clockSize ?? 15),primary.height), primary, .medium)
             if secondary { text(strings.1, 11*scale, auxiliary) }
         case .sound:
-            symbol(r?.symbol ?? "speaker", in: primary)
+            symbol(reading?.symbol ?? "speaker", in: primary)
             guard secondary else { return }
-            if let v = r?.level {
+            if let v = reading?.level {
                 let track = CGRect(x:auxiliary.midX-13,y:auxiliary.midY-2,width:26,height:4)
                 inkColor.withAlphaComponent(0.23).setFill()
                 NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
                 inkColor.setFill()
                 NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
-            } else { text(r?.value ?? "—", 11*scale, auxiliary) }
-        default:
-            drawMetric(primaryStyle, widget: w, reading: r, in: primary, size: 16*scale)
-            if secondary { drawMetric(secondaryStyle, widget: w, reading: r, in: auxiliary, size: 11*scale) }
+            } else { text(reading?.value ?? "—", 11*scale, auxiliary) }
+        default: break
+        }
+    }
+
+    private func drawMetricRow(_ widget: Widget, options: WidgetOptions, reading: Reading?, size: CGFloat) {
+        let width = options.contentWidth(for:widget)
+        guard width > 0 else { return }
+        let row = CGRect(x:bounds.midX-width/2+1,y:6,width:width-2,height:bounds.height-12)
+        if options.elements?.contains(.bar) == true {
+            inkColor.withAlphaComponent(0.08).setFill()
+            row.fill()
+            if let level = reading?.level {
+                inkColor.withAlphaComponent(0.22).setFill()
+                CGRect(x:row.minX,y:row.minY,width:row.width,height:row.height * min(1,max(0,level))).fill()
+            }
+        }
+        var x = row.minX
+        for element in options.rowElements(for:widget) {
+            let elementWidth = element.width(for:widget)
+            let rect = CGRect(x:x,y:row.minY,width:elementWidth,height:row.height)
+            let elementRect = element == .value && widget.isTransfer ? rect.insetBy(dx:0,dy:-4) : rect
+            drawMetric(element, widget:widget, reading:reading, in:elementRect, size:size)
+            x += elementWidth + WidgetOptions.elementSpacing
         }
     }
 
@@ -338,9 +379,7 @@ final class Strip: NSView {
         case .batteryPercent:
             metricText(reading?.value ?? "—",size,rect,.regular)
         case .temperature, .systemPower, .inputPower:
-            let width = min(style.sensorWidth, bounds.width) - 2
-            let valueRect = CGRect(x:rect.midX-width/2,y:rect.minY,width:width,height:rect.height)
-            metricText(style.sensorText(reading),size,valueRect,widget == .battery ? .regular : .medium)
+            metricText(style.sensorText(reading),size,rect,widget == .battery ? .regular : .medium)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
@@ -368,14 +407,11 @@ final class Strip: NSView {
                 let textHeight = value.size(withAttributes:attrs).height
                 value.draw(in:CGRect(x:valueRect.minX,y:valueRect.midY-textHeight/2,width:valueRect.width,height:textHeight),withAttributes:attrs)
             }
-        case .value, .label, .filledLabel, .filledValue:
-            if (style == .filledLabel || style == .filledValue), let level = reading?.level {
-                inkColor.withAlphaComponent(0.22).setFill()
-                CGRect(x:rect.minX + 2,y:rect.minY,width:rect.width - 4,height:rect.height * min(1,max(0,level))).fill()
-            }
-            let showsName = style == .label || style == .filledLabel
-            let label = showsName ? localized(widget.rawValue) : reading?.value ?? "—"
-            metricText(label,showsName ? size * 0.85 : size,rect,style == .label ? .regular : .medium)
+        case .value:
+            metricText(reading?.value ?? "—",size,rect,.medium)
+        case .label:
+            metricText(localized(widget.rawValue),size * 0.85,rect,.regular)
+        case .bar, .filledLabel, .filledValue: break
         }
     }
     private func pie(_ parts: [Double], in rect: CGRect) {
@@ -603,7 +639,9 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     @objc private func configure() {
         let oldSelected = selected
-        selected = prefs.enabled
+        selected = prefs.enabled.filter { widget in
+            DisplayGroup.allCases.contains { prefs.options(for:widget,group:$0).elements?.isEmpty != true }
+        }
         if (!items.isEmpty || fallback != nil) && oldSelected != selected { alignAfterVisibilityChange = true }
         for slot in prefs.assignments.indices.reversed() {
             let widget = prefs.assignments[slot]
@@ -657,12 +695,9 @@ final class Dashboard: NSObject, NSMenuDelegate {
         if widgets.contains(.battery) {
             result[.battery] = [.temperature, .systemPower]
             let showInput = DisplayGroup.allCases.contains { group in
-                let options = prefs.options(for:.battery,group:group)
-                return options.chart == .inputPower || (options.auxiliary == true && options.secondaryChart == .inputPower)
+                prefs.options(for:.battery,group:group).elements?.contains(.inputPower) == true
             }
-            if showInput || (settings?.isVisible == true && previewWidget == .battery) {
-                result[.battery]?.insert(.inputPower)
-            }
+            if showInput { result[.battery]?.insert(.inputPower) }
         }
         return result
     }
@@ -747,7 +782,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 strip.needsDisplay = true
             } else if advanceHistory {
                 let style = strip.previewOptions ?? strip.window?.screen.map { prefs.options(for:widget,group:DisplayGroup($0)) }
-                if style?.chart?.showsHistory == true || (style?.auxiliary == true && style?.secondaryChart?.showsHistory == true) {
+                if style?.elements?.contains(where: \.showsHistory) == true {
                     strip.needsDisplay = true
                 }
             }
@@ -865,7 +900,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
             for screen in screens {
                 guard let id = screen.deviceDescription[number] as? CGDirectDisplayID else { continue }
                 let key = PanelKey(screen:id,slot:slot)
-                guard let anchor = anchors[key] ?? current else {
+                guard prefs.options(for:widget,group:DisplayGroup(screen)).elements?.isEmpty != true,
+                      let anchor = anchors[key] ?? current else {
                     panels[key]?.orderOut(nil)
                     continue
                 }

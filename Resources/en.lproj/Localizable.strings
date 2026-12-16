@@ -35,6 +35,7 @@
 "補助が上" = "Secondary on top";
 "なし" = "None";
 "名前" = "Name";
+"使用率バー" = "Usage bar";
 "名前と使用率バー" = "Name + bar";
 "数値と使用率バー" = "Value + bar";
 "数値" = "Value";

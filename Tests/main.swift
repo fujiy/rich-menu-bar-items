@@ -63,17 +63,25 @@ defer { defaults.removePersistentDomain(forName:suite) }
 let preferences = Preferences(defaults)
 precondition(!preferences.warnings)
 let battery = preferences.options(for:.battery,group:.builtin)
-precondition(battery.chart == .batteryIcon && battery.secondaryChart == .batteryPercent)
-precondition(battery.auxiliary == true && preferences.options(for:.battery,group:.external).auxiliary == false)
+precondition(battery.elements == [.batteryIcon, .batteryPercent])
+precondition(preferences.options(for:.battery,group:.external).elements == [.batteryIcon])
 preferences.warnings = true
 preferences.options[DisplayGroup.builtin.rawValue] = [
     Widget.battery.rawValue: WidgetOptions(chart:.systemPowerHistory, secondaryChart:.inputPower),
-    Widget.cpu.rawValue: WidgetOptions(chart:.temperature)
+    Widget.cpu.rawValue: WidgetOptions(chart:.filledValue, secondaryChart:.temperature, secondaryAbove:true)
 ]
 precondition(Preferences(defaults).warnings)
 let restored = Preferences(defaults)
-precondition(restored.options(for:.battery,group:.builtin).chart == .systemPowerHistory)
-precondition(restored.options(for:.battery,group:.builtin).secondaryChart == .inputPower)
-precondition(restored.options(for:.cpu,group:.builtin).chart == .temperature)
-precondition(restored.options(for:.battery,group:.external).chart == .batteryIcon)
+precondition(restored.options(for:.battery,group:.builtin).elements == [.systemPowerHistory, .inputPower])
+precondition(restored.options(for:.cpu,group:.builtin).elements == [.value, .temperature, .bar])
+precondition(restored.options(for:.battery,group:.external).elements == [.batteryIcon])
+let cpu = WidgetOptions(elements:[.line, .temperature, .label, .bar, .value, .pie])
+restored.options[DisplayGroup.builtin.rawValue]?[Widget.cpu.rawValue] = cpu
+restored.options[DisplayGroup.external.rawValue] = [Widget.cpu.rawValue: WidgetOptions(elements:[])]
+let updated = Preferences(defaults)
+let builtinCPU = updated.options(for:.cpu,group:.builtin)
+precondition(builtinCPU.elements == cpu.elements)
+precondition(builtinCPU.rowElements(for:.cpu) == [.label, .value, .temperature, .pie, .line])
+precondition(updated.options(for:.cpu,group:.external).contentWidth(for:.cpu) == 0)
+precondition(updated.slotWidth(for:.cpu) == builtinCPU.contentWidth(for:.cpu))
 print("Checks passed")
