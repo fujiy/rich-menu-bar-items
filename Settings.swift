@@ -193,8 +193,8 @@ private struct DisplayControls: View {
     private func elementCard(_ element: Chart, sample: WidgetOptions, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action:action) {
             VStack(spacing:3) {
-                StripPreview(dashboard:dashboard,widget:widget,options:sample)
-                    .frame(width:sample.contentWidth(for:widget),height:30)
+                StripPreview(dashboard:dashboard,widget:widget,options:sample,usesSlotSpacing:false)
+                    .frame(width:sample.contentWidth(for:widget,height:30),height:30)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 Text(localized(element.rawValue)).font(.caption).multilineTextAlignment(.center)
@@ -217,12 +217,14 @@ private struct StripPreview: NSViewRepresentable {
     unowned let dashboard: Dashboard
     let widget: Widget
     let options: WidgetOptions
+    var usesSlotSpacing = true
 
     func makeNSView(context: Context) -> Strip { dashboard.makePreviewStrip() }
 
     func updateNSView(_ view: Strip, context: Context) {
         view.widget = widget
         view.previewOptions = options
+        view.previewUsesSlotSpacing = usesSlotSpacing
         view.needsDisplay = true
     }
 }

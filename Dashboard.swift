@@ -2,6 +2,18 @@ import AppKit
 import CoreText
 import SwiftUI
 
+private func textLine(_ text: String, size: CGFloat, weight: NSFont.Weight,
+                      color: NSColor = .labelColor, smallerUnit: Bool = false) -> CTLine {
+    let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:weight)
+    let string = NSMutableAttributedString(string:text,attributes:[.font:font,.foregroundColor:color])
+    if smallerUnit, let lastDigit = text.lastIndex(where: \.isNumber) {
+        let unit = text.index(after:lastDigit)..<text.endIndex
+        let unitFont = NSFont.monospacedDigitSystemFont(ofSize:size * 0.75,weight:weight)
+        string.addAttribute(.font,value:unitFont,range:NSRange(unit,in:text))
+    }
+    return CTLineCreateWithAttributedString(string)
+}
+
 enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
     case bar = "使用率バー"
@@ -35,15 +47,30 @@ enum Chart: String, CaseIterable, Codable {
         self == .line || self == .systemPowerHistory
     }
 
-    func width(for widget: Widget) -> CGFloat {
+    static func transferPrefixWidth(size: CGFloat) -> CGFloat {
+        let width = ["↑", "W"].map { CTLineGetTypographicBounds(textLine($0,size:size,weight:.medium),nil,nil,nil) }.max() ?? 0
+        return width + 2
+    }
+
+    func width(for widget: Widget, size: CGFloat) -> CGFloat {
+        let examples: [String]
         switch self {
         case .label:
-            let font = NSFont.monospacedDigitSystemFont(ofSize:widget.isTransfer ? 10 : 16,weight:.regular)
-            return ceil((localized(widget.rawValue) as NSString).size(withAttributes:[.font:font]).width) + 2
+            return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size,weight:.regular),
+                                              .useGlyphPathBounds).width
         case .pie, .batteryIcon, .connection: return 30
-        case .temperature, .systemPower, .inputPower: return 56
+        case .value where widget.isTransfer:
+            examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
+        case .value, .batteryPercent: examples = ["100%"]
+        case .temperature: examples = ["125℃"]
+        case .systemPower, .inputPower: examples = ["999 W"]
         default: return widget.width
         }
+        let weight: NSFont.Weight = widget == .battery ? .regular : .medium
+        let valueWidth = examples.map {
+            CTLineGetTypographicBounds(textLine($0,size:size,weight:weight,smallerUnit:true),nil,nil,nil)
+        }.max() ?? 0
+        return valueWidth + (self == .value && widget.isTransfer ? Self.transferPrefixWidth(size:size) : 0)
     }
 
     func sensorText(_ reading: Reading?) -> String {
@@ -63,6 +90,46 @@ enum DisplayGroup: String, CaseIterable, Codable {
     init(_ screen: NSScreen) {
         let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value
         self = CGDisplayIsBuiltin(id) != 0 ? .builtin : .external
+    }
+
+    var menuBarHeight: CGFloat {
+        NSScreen.screens.filter { Self($0) == self }.map(\.widgetMenuBarHeight).max()
+            ?? (self == .builtin ? 45 : NSStatusBar.system.thickness)
+    }
+}
+
+private extension NSScreen {
+    var widgetMenuBarHeight: CGFloat {
+        if safeAreaInsets.top > 0 { return 45 }
+        let reserved = frame.maxY - visibleFrame.maxY
+        return reserved >= 20 && reserved <= 40 ? reserved : NSStatusBar.system.thickness
+    }
+}
+
+struct MetricRow {
+    var elements: [(chart: Chart, width: CGFloat)]
+    var width: CGFloat {
+        elements.reduce(0) { $0 + $1.width } + CGFloat(max(0,elements.count-1)) * WidgetOptions.elementSpacing
+    }
+    let y: CGFloat
+    let height: CGFloat
+    let fontSize: CGFloat
+    let valueFontSize: CGFloat
+
+    init(_ charts: [Chart], widget: Widget, y: CGFloat, height: CGFloat, size: CGFloat) {
+        self.y = y
+        self.height = height
+        let fontSize = min(size,height)
+        let valueFontSize = widget.isTransfer ? min(fontSize,height/2,10) : fontSize
+        self.fontSize = fontSize
+        self.valueFontSize = valueFontSize
+        elements = charts.map { ($0, $0.width(for:widget,size:$0 == .value ? valueFontSize : fontSize)) }
+    }
+
+    mutating func expandHistory(to availableWidth: CGFloat) {
+        guard let index = elements.firstIndex(where: { $0.chart.showsHistory }) else { return }
+        let extraWidth = max(0,availableWidth-width)
+        elements[index].width += extraWidth
     }
 }
 
@@ -91,17 +158,44 @@ struct WidgetOptions: Codable {
         return Chart.available(for:widget).filter { $0 != .bar && selection?.contains($0) == true }
     }
 
-    static func rowWidth(_ row: [Chart], for widget: Widget) -> CGFloat {
-        guard !row.isEmpty else { return 0 }
-        return row.reduce(0) { $0 + $1.width(for:widget) } + CGFloat(row.count - 1) * elementSpacing
+    func metricRows(for widget: Widget, height: CGFloat, availableWidth: CGFloat = 0) -> (rows: [MetricRow], content: CGRect) {
+        let primary = rowElements(for:widget)
+        let secondary = rowElements(for:widget,secondary:true)
+        let twoRows = !primary.isEmpty && !secondary.isEmpty
+        let primaryTransfer = widget.isTransfer && primary.contains(.value)
+        let secondaryTransfer = widget.isTransfer && secondary.contains(.value)
+        let hasTransfer = primaryTransfer || secondaryTransfer
+        let scale = min(1,height/40)
+        let topPadding: CGFloat = hasTransfer ? 2 : 6
+        let bottomPadding = twoRows && !hasTransfer ? 3 * scale : topPadding
+        let contentHeight = max(0,height-topPadding-bottomPadding)
+        var rows: [MetricRow]
+        if twoRows {
+            let rowHeight = max(0,contentHeight-scale)
+            let secondaryShare: CGFloat
+            if primaryTransfer { secondaryShare = secondaryTransfer ? 0.5 : 0.30 }
+            else { secondaryShare = secondaryTransfer ? 0.64 : 1 / 2.6 }
+            let secondaryHeight = rowHeight * secondaryShare
+            let primaryHeight = rowHeight - secondaryHeight
+            let primaryY = bottomPadding + (secondaryAbove == true ? 0 : secondaryHeight+scale)
+            let secondaryY = bottomPadding + (secondaryAbove == true ? primaryHeight+scale : 0)
+            rows = [MetricRow(primary,widget:widget,y:primaryY,height:primaryHeight,size:16*scale),
+                    MetricRow(secondary,widget:widget,y:secondaryY,height:secondaryHeight,size:11*scale)]
+        } else {
+            let elements = primary.isEmpty ? secondary : primary
+            rows = [MetricRow(elements,widget:widget,y:bottomPadding,height:contentHeight,size:16*scale)]
+        }
+        let targetWidth = max(availableWidth,rows.map(\.width).max() ?? 0)
+        for index in rows.indices { rows[index].expandHistory(to:targetWidth) }
+        let width = rows.map(\.width).max() ?? 0
+        return (rows, CGRect(x:0,y:bottomPadding,width:width,height:contentHeight))
     }
 
-    func contentWidth(for widget: Widget) -> CGFloat {
+    func contentWidth(for widget: Widget, height: CGFloat = 45) -> CGFloat {
         if elements == nil { return widget.width }
-        let width = max(Self.rowWidth(rowElements(for:widget),for:widget),
-                        Self.rowWidth(rowElements(for:widget,secondary:true),for:widget))
+        let width = metricRows(for:widget,height:height).content.width
         if width == 0 { return showsBar == true ? widget.width : 0 }
-        return width + 2
+        return ceil(width + 2)
     }
 }
 
@@ -137,7 +231,9 @@ final class Preferences: ObservableObject {
     }
     func slotWidth(for widget: Widget) -> CGFloat {
         // AppKit shares a status item length across screens.
-        let width = DisplayGroup.allCases.map { options(for:widget,group:$0).contentWidth(for:widget) }.max() ?? widget.width
+        let width = DisplayGroup.allCases.map { group in
+            options(for:widget,group:group).contentWidth(for:widget,height:group.menuBarHeight)
+        }.max() ?? widget.width
         return width + CGFloat(iconSpacing)
     }
     // Index identifies a physical status item. Its assigned widget can move independently.
@@ -204,6 +300,7 @@ final class Strip: NSView {
     var detailChart = false
     var powerHistory = false
     var previewOptions: WidgetOptions?
+    var previewUsesSlotSpacing = true
     init(_ dashboard: Dashboard) {
         self.dashboard = dashboard
         super.init(frame: .zero)
@@ -232,9 +329,15 @@ final class Strip: NSView {
         return warning.color
     }
     private func text(_ string: String, _ size: CGFloat, _ rect: CGRect, _ weight: NSFont.Weight = .regular) {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-        let attributes: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:inkColor]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string:string,attributes:attributes))
+        drawText(textLine(string,size:size,weight:weight,color:inkColor),in:rect)
+    }
+
+    private func metricText(_ string: String, size: CGFloat, in rect: CGRect, weight: NSFont.Weight, name: Bool = false) {
+        let line = textLine(string,size:size,weight:weight,color:inkColor,smallerUnit:!name)
+        drawText(line,in:rect,alignment:name ? .left : .right)
+    }
+
+    private func drawText(_ line: CTLine, in rect: CGRect, alignment: NSTextAlignment = .center) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let ink = CTLineGetBoundsWithOptions(line,.useGlyphPathBounds)
         let backingScale = window?.backingScaleFactor ?? 1
@@ -243,16 +346,17 @@ final class Strip: NSView {
         context.clip(to:rect)
         context.textMatrix = .identity
         let fit = min(1,rect.width / max(1,ink.width))
-        context.translateBy(x:align(rect.midX-ink.midX*fit),y:align(rect.midY-ink.midY))
+        let x: CGFloat
+        switch alignment {
+        case .left: x = rect.minX-ink.minX*fit
+        case .right: x = rect.maxX-ink.maxX*fit
+        default: x = align(rect.midX-ink.midX*fit)
+        }
+        context.translateBy(x:x,y:align(rect.midY-ink.midY))
         context.scaleBy(x:fit,y:1)
         context.textPosition = .zero
         CTLineDraw(line,context)
         context.restoreGState()
-    }
-    private func fittedTextSize(_ string: String, size: CGFloat, width: CGFloat, weight: NSFont.Weight) -> CGFloat {
-        let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:weight)
-        let textWidth = (string as NSString).size(withAttributes:[.font:font]).width
-        return size * min(1,width / max(1,textWidth))
     }
     private func tintedSymbol(_ image: NSImage) -> NSImage {
         let tinted = image.copy() as! NSImage
@@ -336,7 +440,7 @@ final class Strip: NSView {
         }) else { return }
         let reading = dashboard.readings[w]
         if options.elements != nil {
-            drawMetricRows(w, options:options, reading:reading, scale:scale)
+            drawMetricRows(w, options:options, reading:reading)
             return
         }
         let secondary = options.auxiliary == true
@@ -370,82 +474,37 @@ final class Strip: NSView {
         }
     }
 
-    private func drawMetricRows(_ widget: Widget, options: WidgetOptions, reading: Reading?, scale: CGFloat) {
-        let width = options.contentWidth(for:widget)
-        guard width > 0 else { return }
-        let primary = options.rowElements(for:widget)
-        let secondary = options.rowElements(for:widget,secondary:true)
-        let twoRows = !primary.isEmpty && !secondary.isEmpty
-        let primaryTransfer = widget.isTransfer && primary.contains(.value)
-        let secondaryTransfer = widget.isTransfer && secondary.contains(.value)
-        let hasTransfer = primaryTransfer || secondaryTransfer
-        let topPadding: CGFloat = hasTransfer ? 2 : 6
-        let bottomPadding = twoRows && !hasTransfer ? 3 * scale : topPadding
-        let content = CGRect(x:bounds.midX-width/2+1,y:bottomPadding,width:width-2,
-                             height:bounds.height-topPadding-bottomPadding)
+    private func drawMetricRows(_ widget: Widget, options: WidgetOptions, reading: Reading?) {
+        let spacing = previewOptions == nil || previewUsesSlotSpacing ? CGFloat(dashboard.prefs.iconSpacing) : 0
+        let layout = options.metricRows(for:widget,height:bounds.height,availableWidth:bounds.width-spacing-2)
         if options.showsBar == true {
+            let width = layout.content.width > 0 ? layout.content.width : widget.width-2
+            let rect = CGRect(x:bounds.midX-width/2,y:layout.content.minY,width:width,height:layout.content.height)
             inkColor.withAlphaComponent(0.08).setFill()
-            content.fill()
+            rect.fill()
             if let level = reading?.level {
                 inkColor.withAlphaComponent(0.22).setFill()
-                CGRect(x:content.minX,y:content.minY,width:content.width,
-                       height:content.height * min(1,max(0,level))).fill()
+                CGRect(x:rect.minX,y:rect.minY,width:rect.width,height:rect.height * min(1,max(0,level))).fill()
             }
         }
-        guard twoRows else {
-            drawMetricRow(primary.isEmpty ? secondary : primary, widget:widget, reading:reading, in:content, size:16*scale)
-            return
-        }
-        let gap = scale
-        let rowHeight = content.height - gap
-        let secondaryShare: CGFloat
-        if primaryTransfer { secondaryShare = secondaryTransfer ? 0.5 : 0.30 }
-        else { secondaryShare = secondaryTransfer ? 0.64 : 1 / 2.6 }
-        let secondaryHeight = rowHeight * secondaryShare
-        let primaryHeight = rowHeight - secondaryHeight
-        let secondaryAbove = options.secondaryAbove == true
-        let primaryRect = CGRect(x:content.minX,y:content.minY + (secondaryAbove ? 0 : secondaryHeight+gap),
-                                 width:content.width,height:primaryHeight)
-        let secondaryRect = CGRect(x:content.minX,y:content.minY + (secondaryAbove ? primaryHeight+gap : 0),
-                                   width:content.width,height:secondaryHeight)
-        drawMetricRow(primary, widget:widget, reading:reading, in:primaryRect, size:16*scale)
-        drawMetricRow(secondary, widget:widget, reading:reading, in:secondaryRect, size:11*scale)
-    }
-
-    private func drawMetricRow(_ elements: [Chart], widget: Widget, reading: Reading?, in row: CGRect, size: CGFloat) {
-        guard !elements.isEmpty, row.height > 0 else { return }
-        let valueWidth = Chart.value.width(for:widget)
-        let transferValues: [String]
-        let fontSize: CGFloat
-        if widget.isTransfer {
-            let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
-            transferValues = speeds.count == 2 ? transferRates(speeds) : ["—", "—"]
-            let limit = min(size,row.height/2,10)
-            fontSize = transferValues.reduce(limit) { fitted, value in
-                min(fitted,fittedTextSize(value,size:limit,width:valueWidth-13,weight:.medium))
+        for row in layout.rows where row.height > 0 {
+            var x = bounds.midX-row.width/2
+            for element in row.elements {
+                let rect = CGRect(x:x,y:row.y,width:element.width,height:row.height)
+                let size = element.chart == .value ? row.valueFontSize : row.fontSize
+                drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size)
+                x += element.width + WidgetOptions.elementSpacing
             }
-        } else {
-            transferValues = []
-            fontSize = fittedTextSize(reading?.value ?? "—",size:min(size,row.height),width:valueWidth-1,
-                                      weight:widget == .battery ? .regular : .medium)
-        }
-        var x = row.midX - WidgetOptions.rowWidth(elements,for:widget)/2
-        for element in elements {
-            let elementWidth = element.width(for:widget)
-            let rect = CGRect(x:x,y:row.minY,width:elementWidth,height:row.height)
-            drawMetric(element, widget:widget, reading:reading, in:rect, size:fontSize, transferValues:transferValues)
-            x += elementWidth + WidgetOptions.elementSpacing
         }
     }
 
-    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, transferValues: [String]) {
+    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat) {
+        let weight: NSFont.Weight = widget == .battery ? .regular : .medium
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
-        case .batteryPercent:
-            text(reading?.value ?? "—",size,rect,.regular)
         case .temperature, .systemPower, .inputPower:
-            text(style.sensorText(reading),size,rect,widget == .battery ? .regular : .medium)
+            metricText(style.sensorText(reading),size:size,in:rect,weight:weight)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
@@ -454,24 +513,22 @@ final class Strip: NSView {
             history(widget,in:rect.insetBy(dx:3,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
         case .value where widget.isTransfer:
             let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
+            let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
+            let values = speeds.count == 2 ? transferRates(speeds) : ["—", "—"]
+            let prefixWidth = Chart.transferPrefixWidth(size:size)
             let height = rect.height/2
-            let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:.medium)
             for (row, entry) in rows.enumerated() {
                 let (label, index) = entry
-                let line = CGRect(x:rect.minX,y:rect.maxY-CGFloat(row+1)*height,width:rect.width,height:height)
-                text(label, size, CGRect(x:line.minX,y:line.minY,width:11,height:height), .medium)
-                let valueRect = CGRect(x:line.minX+11,y:line.minY,width:line.width-11,height:height)
-                let paragraph = NSMutableParagraphStyle()
-                paragraph.alignment = .right
-                let attrs: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:inkColor, .paragraphStyle:paragraph]
-                let value = transferValues[index] as NSString
-                let textHeight = value.size(withAttributes:attrs).height
-                value.draw(in:CGRect(x:valueRect.minX,y:valueRect.midY-textHeight/2,width:valueRect.width,height:textHeight),withAttributes:attrs)
+                let y = rect.maxY-CGFloat(row+1)*height
+                let labelRect = CGRect(x:rect.minX,y:y,width:prefixWidth-2,height:height)
+                let valueRect = CGRect(x:rect.minX+prefixWidth,y:y,width:rect.width-prefixWidth,height:height)
+                metricText(label,size:size,in:labelRect,weight:weight,name:true)
+                metricText(values[index],size:size,in:valueRect,weight:weight)
             }
-        case .value:
-            text(reading?.value ?? "—",size,rect,.medium)
+        case .value, .batteryPercent:
+            metricText(reading?.value ?? "—",size:size,in:rect,weight:weight)
         case .label:
-            text(localized(widget.rawValue),size,rect,.regular)
+            metricText(localized(widget.rawValue),size:size,in:rect,weight:.regular,name:true)
         case .bar, .filledLabel, .filledValue: break
         }
     }
@@ -862,10 +919,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         return strip
     }
     func previewHeight(for group: DisplayGroup) -> CGFloat {
-        if let screen = NSScreen.screens.first(where: { DisplayGroup($0) == group }) {
-            return screen.safeAreaInsets.top > 0 ? 45 : externalHeight(screen)
-        }
-        return group == .builtin ? 45 : NSStatusBar.system.thickness
+        group.menuBarHeight
     }
     private func makePanel() -> TopPanel {
         let panel = TopPanel(contentRect:.zero,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
@@ -949,7 +1003,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                         continue
                     }
                     let key = PanelKey(screen:id,slot:slot)
-                    let height = screen.safeAreaInsets.top > 0 ? CGFloat(45) : externalHeight(screen)
+                    let height = screen.widgetMenuBarHeight
                     let anchor = Anchor(centerInset:screen.frame.maxX-host.frame.midX,barHeight:height,appearance:button.effectiveAppearance)
                     if let previous = anchors[key], abs(previous.centerInset-anchor.centerInset)>0.5 {
                         // Other menu bars mirror the rearrangement; remeasure them when focused.
@@ -980,7 +1034,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 }
                 if panel.ignoresMouseEvents != command { panel.ignoresMouseEvents = command }
                 if panel === dragStart?.panel { continue }
-                let height = anchors[key]?.barHeight ?? (screen.safeAreaInsets.top > 0 ? 45 : externalHeight(screen))
+                let height = anchors[key]?.barHeight ?? screen.widgetMenuBarHeight
                 let frame = NSRect(x:screen.frame.maxX-anchor.centerInset-width/2, y:screen.frame.maxY-height,width:width,height:height)
                 let horizontalAreas = [screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap { $0 }
                 let areas = horizontalAreas.isEmpty ? [screen.frame] : horizontalAreas
@@ -1016,10 +1070,6 @@ final class Dashboard: NSObject, NSMenuDelegate {
         var mapping = prefs.assignments
         for (slot,widget) in zip(slotOrder,order.filter(selected.contains)) { mapping[slot] = widget }
         if Set(mapping) == Set(Widget.allCases), mapping != prefs.assignments { prefs.assignments = mapping }
-    }
-    private func externalHeight(_ screen: NSScreen) -> CGFloat {
-        let reserved = screen.frame.maxY - screen.visibleFrame.maxY
-        return reserved >= 20 && reserved <= 40 ? reserved : NSStatusBar.system.thickness
     }
     func timeStrings() -> (String,String) {
         let date = Date()

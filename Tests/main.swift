@@ -93,5 +93,20 @@ precondition(builtinCPU.rowElements(for:.cpu) == [.label, .value, .temperature, 
 precondition(builtinCPU.rowElements(for:.cpu,secondary:true) == [.value, .pie])
 precondition(builtinCPU.showsBar == true)
 precondition(updated.options(for:.cpu,group:.external).contentWidth(for:.cpu) == 0)
-precondition(updated.slotWidth(for:.cpu) == builtinCPU.contentWidth(for:.cpu))
+precondition(updated.slotWidth(for:.cpu) == builtinCPU.contentWidth(for:.cpu,height:DisplayGroup.builtin.menuBarHeight))
+
+let graphOnly = WidgetOptions(elements:[.line],secondaryElements:[])
+let minimumGraph = graphOnly.metricRows(for:.cpu,height:45,availableWidth:1).rows[0]
+precondition(minimumGraph.width == Widget.cpu.width)
+let graphAndText = WidgetOptions(elements:[.label, .line],secondaryElements:[.label, .value, .temperature])
+let naturalRows = graphAndText.metricRows(for:.cpu,height:45).rows
+precondition(abs(naturalRows[0].width - naturalRows[1].width) < 0.01)
+let widerDisplay = naturalRows[0].width + 24
+let expandedRows = graphAndText.metricRows(for:.cpu,height:45,availableWidth:widerDisplay).rows
+precondition(abs(expandedRows[0].width - widerDisplay) < 0.01)
+precondition(expandedRows[0].elements[0].width == naturalRows[0].elements[0].width)
+precondition(expandedRows[1].width == naturalRows[1].width)
+
+let network = WidgetOptions(elements:[.label, .value],secondaryElements:[]).metricRows(for:.network,height:45).rows[0]
+precondition(network.fontSize == 16 && network.valueFontSize == 10)
 print("Checks passed")
