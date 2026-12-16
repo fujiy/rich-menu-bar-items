@@ -38,7 +38,7 @@ enum Chart: String, CaseIterable, Codable {
     func width(for widget: Widget) -> CGFloat {
         switch self {
         case .label:
-            let font = NSFont.monospacedDigitSystemFont(ofSize:16 * 0.85,weight:.regular)
+            let font = NSFont.monospacedDigitSystemFont(ofSize:widget.isTransfer ? 10 : 16,weight:.regular)
             return ceil((localized(widget.rawValue) as NSString).size(withAttributes:[.font:font]).width) + 2
         case .pie, .batteryIcon, .connection: return 30
         case .temperature, .systemPower, .inputPower: return 56
@@ -249,11 +249,10 @@ final class Strip: NSView {
         CTLineDraw(line,context)
         context.restoreGState()
     }
-    private func metricText(_ string: String, _ size: CGFloat, _ rect: CGRect, _ weight: NSFont.Weight) {
-        let font = NSFont.monospacedDigitSystemFont(ofSize:min(size,rect.height),weight:weight)
-        let width = (string as NSString).size(withAttributes:[.font:font]).width
-        let fitted = font.pointSize * min(1,(rect.width - 1) / max(1,width))
-        text(string,fitted,rect,weight)
+    private func fittedTextSize(_ string: String, size: CGFloat, width: CGFloat, weight: NSFont.Weight) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:weight)
+        let textWidth = (string as NSString).size(withAttributes:[.font:font]).width
+        return size * min(1,width / max(1,textWidth))
     }
     private func tintedSymbol(_ image: NSImage) -> NSImage {
         let tinted = image.copy() as! NSImage
@@ -414,55 +413,65 @@ final class Strip: NSView {
     }
 
     private func drawMetricRow(_ elements: [Chart], widget: Widget, reading: Reading?, in row: CGRect, size: CGFloat) {
+        guard !elements.isEmpty, row.height > 0 else { return }
+        let valueWidth = Chart.value.width(for:widget)
+        let transferValues: [String]
+        let fontSize: CGFloat
+        if widget.isTransfer {
+            let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
+            transferValues = speeds.count == 2 ? transferRates(speeds) : ["—", "—"]
+            let limit = min(size,row.height/2,10)
+            fontSize = transferValues.reduce(limit) { fitted, value in
+                min(fitted,fittedTextSize(value,size:limit,width:valueWidth-13,weight:.medium))
+            }
+        } else {
+            transferValues = []
+            fontSize = fittedTextSize(reading?.value ?? "—",size:min(size,row.height),width:valueWidth-1,
+                                      weight:widget == .battery ? .regular : .medium)
+        }
         var x = row.midX - WidgetOptions.rowWidth(elements,for:widget)/2
         for element in elements {
             let elementWidth = element.width(for:widget)
             let rect = CGRect(x:x,y:row.minY,width:elementWidth,height:row.height)
-            drawMetric(element, widget:widget, reading:reading, in:rect, size:size)
+            drawMetric(element, widget:widget, reading:reading, in:rect, size:fontSize, transferValues:transferValues)
             x += elementWidth + WidgetOptions.elementSpacing
         }
     }
 
-    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat) {
-        guard rect.height > 0 else { return }
+    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, transferValues: [String]) {
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
         case .batteryPercent:
-            metricText(reading?.value ?? "—",size,rect,.regular)
+            text(reading?.value ?? "—",size,rect,.regular)
         case .temperature, .systemPower, .inputPower:
-            metricText(style.sensorText(reading),size,rect,widget == .battery ? .regular : .medium)
+            text(style.sensorText(reading),size,rect,widget == .battery ? .regular : .medium)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
-            if let reading { pie(reading.parts,in:rect) } else { text("—",min(size,rect.height),rect) }
+            if let reading { pie(reading.parts,in:rect) } else { text("—",size,rect) }
         case .line, .systemPowerHistory:
             history(widget,in:rect.insetBy(dx:3,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
         case .value where widget.isTransfer:
             let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
-            let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
-            let values = speeds.count == 2 ? transferRates(speeds) : ["—", "—"]
             let height = rect.height/2
-            let fontSize = min(size, height, 10)
-            let font = NSFont.monospacedDigitSystemFont(ofSize:fontSize,weight:.medium)
-            let maxWidth = values.map { ($0 as NSString).size(withAttributes:[.font:font]).width }.max() ?? 1
-            let fitted = fontSize * min(1, (rect.width - 13) / max(1,maxWidth))
+            let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:.medium)
             for (row, entry) in rows.enumerated() {
                 let (label, index) = entry
                 let line = CGRect(x:rect.minX,y:rect.maxY-CGFloat(row+1)*height,width:rect.width,height:height)
-                text(label, fitted, CGRect(x:line.minX,y:line.minY,width:11,height:height), .medium)
+                text(label, size, CGRect(x:line.minX,y:line.minY,width:11,height:height), .medium)
                 let valueRect = CGRect(x:line.minX+11,y:line.minY,width:line.width-11,height:height)
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.alignment = .right
-                let attrs: [NSAttributedString.Key:Any] = [.font:NSFont.monospacedDigitSystemFont(ofSize:fitted,weight:.medium), .foregroundColor:inkColor, .paragraphStyle:paragraph]
-                let value = values[index] as NSString
+                let attrs: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:inkColor, .paragraphStyle:paragraph]
+                let value = transferValues[index] as NSString
                 let textHeight = value.size(withAttributes:attrs).height
                 value.draw(in:CGRect(x:valueRect.minX,y:valueRect.midY-textHeight/2,width:valueRect.width,height:textHeight),withAttributes:attrs)
             }
         case .value:
-            metricText(reading?.value ?? "—",size,rect,.medium)
+            text(reading?.value ?? "—",size,rect,.medium)
         case .label:
-            metricText(localized(widget.rawValue),size * 0.85,rect,.regular)
+            text(localized(widget.rawValue),size,rect,.regular)
         case .bar, .filledLabel, .filledValue: break
         }
     }
