@@ -1,0 +1,24 @@
+Dashboard.swift
+  s_ecb9ca7e2c05fd::t_3dbf369ac18039 443-452,454-459,473,475,478,485,512,517,528,941-944,1112,1125-1126,1142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "94b94c373a85755241c68b37aff099e6d42ac95d",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_ecb9ca7e2c05fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2842b-abdb-7a01-8fec-102c2874e9cd",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
