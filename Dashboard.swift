@@ -1129,8 +1129,17 @@ final class Dashboard: NSObject, NSMenuDelegate {
             }
             guard let host = strip.window, let content = host.contentView,
                   let wrapper = strip.superview, content.bounds.height > 0 else { continue }
-            let margin = max(0,host.frame.width-wrapper.bounds.width)
-            let length = max(1,width-margin)
+            // The inactive menu bars rasterize only the registered custom view.
+            // Use the entire slot for that view by removing the outer padding.
+            if let margin = content.constraints.first(where: {
+                $0.firstItem as? NSView === content && $0.secondItem as? NSView === wrapper &&
+                $0.firstAttribute == .width && $0.secondAttribute == .width &&
+                $0.relation == .equal && $0.multiplier == 1
+            }), margin.constant > 0 {
+                margin.constant = 0
+                content.layoutSubtreeIfNeeded()
+            }
+            let length = max(1,width)
             if abs(length-item.length) >= 1 { item.length = length; continue }
             let screen = host.screen ?? NSScreen.screens.first { screen in
                 host.frame.midX >= screen.frame.minX && host.frame.midX < screen.frame.maxX &&
