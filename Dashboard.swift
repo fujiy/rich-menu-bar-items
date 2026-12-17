@@ -440,7 +440,23 @@ final class Strip: NSView {
         tintedSymbol(badge).draw(in: badgeRect)
         context.endTransparencyLayer()
     }
+    private func nativeDrawingScreen() -> NSScreen? {
+        if let colorSpace = NSGraphicsContext.current?.cgContext.colorSpace {
+            let matches = NSScreen.screens.filter { screen in
+                guard let displayColorSpace = screen.colorSpace?.cgColorSpace else { return false }
+                return CFEqual(colorSpace,displayColorSpace)
+            }
+            if matches.count == 1 { return matches[0] }
+        }
+        return window?.screen ?? NSScreen.main
+    }
     override func draw(_ dirtyRect: NSRect) {
+        let nativeScreen = nativeContentHeight == nil ? nil : nativeDrawingScreen()
+        var bounds = self.bounds
+        if let screen = nativeScreen {
+            let height = min(bounds.height,screen.widgetMenuBarHeight)
+            bounds = CGRect(x:bounds.minX,y:bounds.midY-height/2,width:bounds.width,height:height)
+        }
         let scale = min(1,bounds.height/40)
         guard let w = widget else {
             symbol("gearshape", in:bounds.insetBy(dx:4,dy:4))
@@ -454,19 +470,19 @@ final class Strip: NSView {
             }
             return
         }
-        guard let options = previewOptions ?? window?.screen.map({
+        guard let options = nativeScreen.map({ dashboard.prefs.options(for:w,group:DisplayGroup($0)) }) ?? previewOptions ?? window?.screen.map({
             dashboard.prefs.options(for:w,group:DisplayGroup($0))
-        }) else { return }
+        }), options.hasContent else { return }
         let reading = dashboard.readings[w]
         if options.elements != nil {
-            drawMetricRows(w, options:options, reading:reading)
+            drawMetricRows(w, options:options, reading:reading, in:bounds)
             return
         }
         let secondary = options.auxiliary == true
         let secondaryAbove = secondary && options.secondaryAbove == true
         let bottomPadding: CGFloat = secondary ? 3 * scale : 6
         let contentWidth = min(w.width, bounds.width)
-        let content = CGRect(x:bounds.midX-contentWidth/2+1,y:bottomPadding,width:contentWidth-2,height:bounds.height-6-bottomPadding)
+        let content = CGRect(x:bounds.midX-contentWidth/2+1,y:bounds.minY+bottomPadding,width:contentWidth-2,height:bounds.height-6-bottomPadding)
         let gap: CGFloat = secondary ? scale : 0
         let availableHeight = content.height-gap
         let auxiliaryHeight = secondary ? availableHeight / 2.6 : 0
@@ -493,12 +509,12 @@ final class Strip: NSView {
         }
     }
 
-    private func drawMetricRows(_ widget: Widget, options: WidgetOptions, reading: Reading?) {
+    private func drawMetricRows(_ widget: Widget, options: WidgetOptions, reading: Reading?, in bounds: CGRect) {
         let spacing = previewOptions == nil || previewUsesSlotSpacing ? CGFloat(dashboard.prefs.iconSpacing) : 0
         let layout = options.metricRows(for:widget,height:bounds.height,availableWidth:bounds.width-spacing-2)
         if options.showsBar == true {
             let width = layout.content.width > 0 ? layout.content.width : widget.width-2
-            let rect = CGRect(x:bounds.midX-width/2,y:layout.content.minY,width:width,height:layout.content.height)
+            let rect = CGRect(x:bounds.midX-width/2,y:bounds.minY+layout.content.minY,width:width,height:layout.content.height)
             inkColor.withAlphaComponent(0.08).setFill()
             rect.fill()
             if let level = reading?.level {
@@ -509,7 +525,7 @@ final class Strip: NSView {
         for row in layout.rows where row.height > 0 {
             var x = bounds.midX-row.width/2
             for element in row.elements {
-                let rect = CGRect(x:x,y:row.y,width:element.width,height:row.height)
+                let rect = CGRect(x:x,y:bounds.minY+row.y,width:element.width,height:row.height)
                 let size = element.chart == .value ? row.valueFontSize : row.fontSize
                 drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size)
                 x += element.width + row.spacing
@@ -922,7 +938,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
                 strip.needsDisplay = true
             } else if advanceHistory {
                 let style = strip.previewOptions ?? strip.window?.screen.map { prefs.options(for:widget,group:DisplayGroup($0)) }
-                if style?.activeElements.contains(where: \.showsHistory) == true {
+                if style?.activeElements.contains(where: \.showsHistory) == true ||
+                    (strip.nativeContentHeight != nil && DisplayGroup.allCases.contains {
+                        prefs.options(for:widget,group:$0).activeElements.contains(where: \.showsHistory)
+                    }) {
                     strip.needsDisplay = true
                 }
             }
@@ -1090,6 +1109,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
 
     private func positionNativeItems() {
+        let canvasHeight = NSScreen.screens.map(\.widgetMenuBarHeight).max() ?? NSStatusBar.system.thickness
         for slot in Array(nativeStrips.keys) where items[slot] == nil {
             nativeStrips.removeValue(forKey:slot)?.removeFromSuperview()
         }
@@ -1102,8 +1122,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
             strip.widget = widget
             if item.view !== strip {
                 guard let screen = NSScreen.main else { continue }
-                strip.frame = NSRect(x:0,y:0,width:width,height:screen.widgetMenuBarHeight)
-                strip.nativeContentHeight = screen.widgetMenuBarHeight
+                strip.frame = NSRect(x:0,y:0,width:width,height:canvasHeight)
+                strip.nativeContentHeight = canvasHeight
                 strip.previewOptions = prefs.options(for:widget,group:DisplayGroup(screen))
                 item.view = strip
             }
@@ -1119,8 +1139,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
             guard let screen else { continue }
             let options = prefs.options(for:widget,group:DisplayGroup(screen))
             strip.previewOptions = options
-            strip.isHidden = !options.hasContent
-            strip.nativeContentHeight = content.bounds.height
+            strip.nativeContentHeight = canvasHeight
             strip.needsDisplay = true
             coordinates.append((slot,host.frame.midX))
         }
