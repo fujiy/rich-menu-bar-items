@@ -729,6 +729,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
         var slot: Int
     }
     private var panels: [PanelKey:TopPanel] = [:]
+    private let nativeItems = CommandLine.arguments.contains("--native-items")
+    private var nativeStrips: [Int:Strip] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
     private var items: [Int:NSStatusItem] = [:]
     private var slotOrder: [Int] = []
@@ -922,6 +924,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         for panel in panels.values {
             if let strip = panel.contentView as? Strip { invalidate(strip) }
         }
+        nativeStrips.values.forEach(invalidate)
         if settings?.isVisible == true { previewStrips.allObjects.forEach(invalidate) }
     }
 
@@ -987,6 +990,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
 
     private func position() {
+        if nativeItems {
+            positionNativeItems()
+            return
+        }
         let screens = NSScreen.screens
         let number = NSDeviceDescriptionKey("NSScreenNumber")
         let connected = Set(screens.compactMap { $0.deviceDescription[number] as? CGDirectDisplayID })
@@ -1073,6 +1080,44 @@ final class Dashboard: NSObject, NSMenuDelegate {
         } else {
             slotOrder.removeAll { items[$0] == nil }
             slotOrder += items.keys.sorted().filter { !slotOrder.contains($0) }
+        }
+    }
+
+    private func positionNativeItems() {
+        for slot in Array(nativeStrips.keys) where items[slot] == nil {
+            nativeStrips.removeValue(forKey:slot)?.removeFromSuperview()
+        }
+        var coordinates: [(slot:Int,x:CGFloat)] = []
+        for (slot,item) in items {
+            guard let button = item.button, let host = button.window,
+                  let content = host.contentView, content.bounds.height > 0 else { continue }
+            let widget = prefs.assignments[slot]
+            let width = prefs.slotWidth(for:widget)
+            let margin = max(0,host.frame.width-button.bounds.width)
+            let length = max(1,width-margin)
+            if abs(length-item.length) >= 1 { item.length = length; continue }
+            let screen = host.screen ?? NSScreen.screens.first { screen in
+                host.frame.midX >= screen.frame.minX && host.frame.midX < screen.frame.maxX &&
+                abs(host.frame.minY-screen.frame.maxY) <= 60
+            } ?? NSScreen.main
+            guard let screen else { continue }
+            let options = prefs.options(for:widget,group:DisplayGroup(screen))
+            let strip = nativeStrips[slot] ?? Strip(self)
+            nativeStrips[slot] = strip
+            strip.widget = widget
+            strip.previewOptions = options
+            strip.isHidden = !options.hasContent
+            if strip.superview !== content {
+                strip.removeFromSuperview()
+                content.addSubview(strip,positioned:.above,relativeTo:nil)
+                strip.autoresizingMask = [.width,.height]
+            }
+            strip.frame = content.bounds
+            strip.needsDisplay = true
+            coordinates.append((slot,host.frame.midX))
+        }
+        if coordinates.count == items.count {
+            slotOrder = coordinates.sorted { $0.x < $1.x }.map(\.slot)
         }
     }
 
@@ -1220,6 +1265,13 @@ final class Dashboard: NSObject, NSMenuDelegate {
     func report() {
         print("items",items.count,"order",prefs.orderedWidgets.map(\.rawValue))
         for (id,panel) in panels { print("display",id,"panel",panel.frame,"visible",panel.isVisible) }
+        for (slot,strip) in nativeStrips {
+            print("native",slot,"bounds",strip.bounds,"parent",strip.superview?.bounds as Any,"button",items[slot]?.button?.bounds as Any)
+            if let parent = strip.superview, let bitmap = parent.bitmapImageRepForCachingDisplay(in:parent.bounds) {
+                parent.cacheDisplay(in:parent.bounds,to:bitmap)
+                try? bitmap.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:"/tmp/rich-native-item-\(slot).png"))
+            }
+        }
         for w in Widget.allCases where selected.contains(w) { print(w.rawValue,readings[w]?.value ?? (w == .clock ? timeStrings().0 : "—"),readings[w]?.detail ?? "",history[w]?.count ?? 0) }
     }
 }
