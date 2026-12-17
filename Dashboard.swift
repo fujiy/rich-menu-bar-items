@@ -936,7 +936,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private func makePanel() -> TopPanel {
         let panel = TopPanel(contentRect:.zero,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
         panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue+1)
-        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary]
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenNone,.stationary]
         panel.isOpaque = false
         // WindowServer passes clicks through pixels with zero alpha. Keep the
         // whole widget strip interactive with one 8-bit step of coverage.
