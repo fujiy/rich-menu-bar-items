@@ -313,6 +313,12 @@ final class Strip: NSView {
     var powerHistory = false
     var previewOptions: WidgetOptions?
     var previewUsesSlotSpacing = true
+    var nativeContentHeight: CGFloat? {
+        didSet { if nativeContentHeight != oldValue { invalidateIntrinsicContentSize() } }
+    }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width:NSView.noIntrinsicMetric,height:nativeContentHeight ?? NSView.noIntrinsicMetric)
+    }
     init(_ dashboard: Dashboard) {
         self.dashboard = dashboard
         super.init(frame: .zero)
@@ -762,7 +768,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var pendingLayout = false
     @objc private func hostChanged(_ note: Notification) {
         guard !pendingLayout, let host = note.object as? NSWindow,
-              items.values.contains(where:{ $0.button?.window === host }) else { return }
+              items.values.contains(where:{ $0.button?.window === host || (nativeItems && $0.view?.window === host) }) else { return }
         pendingLayout = true
         DispatchQueue.main.async { [weak self] in
             self?.pendingLayout = false
@@ -1089,11 +1095,21 @@ final class Dashboard: NSObject, NSMenuDelegate {
         }
         var coordinates: [(slot:Int,x:CGFloat)] = []
         for (slot,item) in items {
-            guard let button = item.button, let host = button.window,
-                  let content = host.contentView, content.bounds.height > 0 else { continue }
             let widget = prefs.assignments[slot]
             let width = prefs.slotWidth(for:widget)
-            let margin = max(0,host.frame.width-button.bounds.width)
+            let strip = nativeStrips[slot] ?? Strip(self)
+            nativeStrips[slot] = strip
+            strip.widget = widget
+            if item.view !== strip {
+                guard let screen = NSScreen.main else { continue }
+                strip.frame = NSRect(x:0,y:0,width:width,height:screen.widgetMenuBarHeight)
+                strip.nativeContentHeight = screen.widgetMenuBarHeight
+                strip.previewOptions = prefs.options(for:widget,group:DisplayGroup(screen))
+                item.view = strip
+            }
+            guard let host = strip.window, let content = host.contentView,
+                  let wrapper = strip.superview, content.bounds.height > 0 else { continue }
+            let margin = max(0,host.frame.width-wrapper.bounds.width)
             let length = max(1,width-margin)
             if abs(length-item.length) >= 1 { item.length = length; continue }
             let screen = host.screen ?? NSScreen.screens.first { screen in
@@ -1102,17 +1118,9 @@ final class Dashboard: NSObject, NSMenuDelegate {
             } ?? NSScreen.main
             guard let screen else { continue }
             let options = prefs.options(for:widget,group:DisplayGroup(screen))
-            let strip = nativeStrips[slot] ?? Strip(self)
-            nativeStrips[slot] = strip
-            strip.widget = widget
             strip.previewOptions = options
             strip.isHidden = !options.hasContent
-            if strip.superview !== content {
-                strip.removeFromSuperview()
-                content.addSubview(strip,positioned:.above,relativeTo:nil)
-                strip.autoresizingMask = [.width,.height]
-            }
-            strip.frame = content.bounds
+            strip.nativeContentHeight = content.bounds.height
             strip.needsDisplay = true
             coordinates.append((slot,host.frame.midX))
         }
@@ -1266,8 +1274,8 @@ final class Dashboard: NSObject, NSMenuDelegate {
         print("items",items.count,"order",prefs.orderedWidgets.map(\.rawValue))
         for (id,panel) in panels { print("display",id,"panel",panel.frame,"visible",panel.isVisible) }
         for (slot,strip) in nativeStrips {
-            print("native",slot,"bounds",strip.bounds,"parent",strip.superview?.bounds as Any,"button",items[slot]?.button?.bounds as Any)
-            if let parent = strip.superview, let bitmap = parent.bitmapImageRepForCachingDisplay(in:parent.bounds) {
+            print("native",slot,"bounds",strip.bounds,"parent",strip.superview?.bounds as Any,"button",items[slot]?.button?.bounds as Any,"window",strip.window?.frame as Any)
+            if let parent = strip.window?.contentView, let bitmap = parent.bitmapImageRepForCachingDisplay(in:parent.bounds) {
                 parent.cacheDisplay(in:parent.bounds,to:bitmap)
                 try? bitmap.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:"/tmp/rich-native-item-\(slot).png"))
             }
