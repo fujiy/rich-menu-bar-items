@@ -29,6 +29,7 @@ func metricValueLine(_ value: String, size: CGFloat, width: CGFloat, color: NSCo
 
 enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
+    case ring = "リンググラフ"
     case bar = "使用率バー"
     // Retained for decoding older preferences.
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
@@ -43,7 +44,7 @@ enum Chart: String, CaseIterable, Codable {
         guard widget.isMetric else { return [] }
         var styles: [Self] = [.label, .value]
         if widget == .cpu || widget == .gpu { styles.append(.temperature) }
-        styles += [.pie, .line]
+        styles += [.pie, .ring, .line]
         if widget == .network { styles.append(.connection) }
         if widget.showsUtilization { styles.append(.bar) }
         return styles
@@ -61,6 +62,14 @@ enum Chart: String, CaseIterable, Codable {
         self == .line || self == .systemPowerHistory
     }
 
+    var allowsSecondary: Bool {
+        self != .ring && self != .bar && !showsHistory
+    }
+
+    static func rowChoices(for widget: Widget, secondary: Bool) -> [Self] {
+        available(for:widget).filter { secondary ? $0.allowsSecondary : $0 != .bar }
+    }
+
     static func transferPrefixWidth(size: CGFloat) -> CGFloat {
         let width = ["↑", "W"].map { CTLineGetTypographicBounds(textLine($0,size:size),nil,nil,nil) }.max() ?? 0
         return width + 2
@@ -73,6 +82,7 @@ enum Chart: String, CaseIterable, Codable {
             return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size),
                                               .useGlyphPathBounds).width
         case .pie, .batteryIcon, .connection: return 30
+        case .ring: return 36
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
         case .value, .batteryPercent: examples = ["99%"]
@@ -160,7 +170,7 @@ struct WidgetOptions: Codable {
     var showsBar: Bool?
 
     var activeElements: Set<Chart> {
-        (elements ?? []).union(secondaryElements ?? [])
+        (elements ?? []).union((secondaryElements ?? []).filter(\.allowsSecondary))
     }
 
     var hasContent: Bool {
@@ -169,12 +179,12 @@ struct WidgetOptions: Codable {
 
     func rowElements(for widget: Widget, secondary: Bool = false) -> [Chart] {
         let selection = secondary ? secondaryElements : elements
-        return Chart.available(for:widget).filter { $0 != .bar && selection?.contains($0) == true }
+        return Chart.rowChoices(for:widget,secondary:secondary).filter { selection?.contains($0) == true }
     }
 
     func metricRows(for widget: Widget, height: CGFloat, availableWidth: CGFloat = 0) -> (rows: [MetricRow], content: CGRect) {
         let primary = rowElements(for:widget)
-        let secondary = rowElements(for:widget,secondary:true)
+        let secondary = primary.contains(.ring) ? [] : rowElements(for:widget,secondary:true)
         let twoRows = !primary.isEmpty && !secondary.isEmpty
         let primaryTransfer = widget.isTransfer && primary.contains(.value)
         let secondaryTransfer = widget.isTransfer && secondary.contains(.value)
@@ -241,6 +251,7 @@ final class Preferences: ObservableObject {
             resolved.elements = enabled.subtracting(legacySecondary.subtracting(legacyPrimary)).subtracting([.bar])
             resolved.showsBar = enabled.contains(.bar)
         }
+        resolved.secondaryElements = resolved.secondaryElements?.filter(\.allowsSecondary)
         return resolved
     }
     func slotWidth(for widget: Widget) -> CGFloat {
@@ -534,14 +545,24 @@ final class Strip: NSView {
                 CGRect(x:rect.minX,y:rect.minY,width:rect.width,height:rect.height * min(1,max(0,level))).fill()
             }
         }
+        let ringContents = options.rowElements(for:widget,secondary:true)
         for row in layout.rows where row.height > 0 {
-            var x = bounds.midX-row.width/2
-            for element in row.elements {
-                let rect = CGRect(x:x,y:bounds.minY+row.y,width:element.width,height:row.height)
+            drawMetricRow(row, widget:widget, reading:reading, in:bounds, ringContents:ringContents)
+        }
+    }
+
+    private func drawMetricRow(_ row: MetricRow, widget: Widget, reading: Reading?, in bounds: CGRect,
+                               ringContents: [Chart] = []) {
+        var x = bounds.midX-row.width/2
+        for element in row.elements {
+            let rect = CGRect(x:x,y:bounds.minY+row.y,width:element.width,height:row.height)
+            if element.chart == .ring {
+                drawRing(widget, reading:reading, contents:ringContents, in:rect.insetBy(dx:0,dy:-2))
+            } else {
                 let size = element.chart == .value ? row.valueFontSize : row.fontSize
                 drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size)
-                x += element.width + row.spacing
             }
+            x += element.width + row.spacing
         }
     }
 
@@ -577,16 +598,51 @@ final class Strip: NSView {
             metricText(reading?.value ?? "—",size:size,in:rect)
         case .label:
             metricText(localized(widget.rawValue),size:size,in:rect,name:true)
-        case .bar, .filledLabel, .filledValue: break
+        case .ring, .bar, .filledLabel, .filledValue: break
         }
     }
+
+    private func drawRing(_ widget: Widget, reading: Reading?, contents: [Chart], in rect: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let center = CGPoint(x:rect.midX,y:rect.midY)
+        let radius = min(rect.height,rect.width) * 0.48
+        let innerRadius = radius * 0.76
+        let outer = CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2)
+        let inner = outer.insetBy(dx:radius-innerRadius,dy:radius-innerRadius)
+        let ring = NSBezierPath(ovalIn:outer)
+        ring.append(NSBezierPath(ovalIn:inner))
+        ring.windingRule = .evenOdd
+        context.saveGState()
+        ring.addClip()
+        drawPieSegments(reading?.parts ?? [], center:center, radius:radius)
+        context.restoreGState()
+        inkColor.withAlphaComponent(0.5).setStroke()
+        ring.lineWidth = 0.5
+        ring.stroke()
+
+        guard !contents.isEmpty else { return }
+        let row = MetricRow(contents,widget:widget,y:0,height:22,size:14)
+        let scale = min(1,(inner.width-1)/hypot(row.width,row.height))
+        guard scale > 0 else { return }
+        context.saveGState()
+        context.translateBy(x:center.x,y:center.y)
+        context.scaleBy(x:scale,y:scale)
+        drawMetricRow(row, widget:widget, reading:reading,
+                      in:CGRect(x:0,y:-row.height/2,width:0,height:row.height))
+        context.restoreGState()
+    }
+
     private func pie(_ parts: [Double], in rect: CGRect) {
-        let total = parts.reduce(0,+)
         let center = CGPoint(x:rect.midX,y:rect.midY)
         let radius = min(rect.height,rect.width) * 0.44
         let outline = NSBezierPath(ovalIn: CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2))
         inkColor.withAlphaComponent(0.5).setStroke()
         outline.stroke()
+        drawPieSegments(parts, center:center, radius:radius)
+    }
+
+    private func drawPieSegments(_ parts: [Double], center: CGPoint, radius: CGFloat) {
+        let total = parts.reduce(0,+)
         guard total > 0 else { return }
         var start: CGFloat = 90
         for (i,value) in parts.enumerated() where value > 0 {

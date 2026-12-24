@@ -129,10 +129,10 @@ private struct DisplayControls: View {
     var body: some View {
         if options.elements != nil {
             Section(localized("メイン表示")) {
-                elements(\.elements)
+                elements()
             }
             Section(localized("補助表示")) {
-                elements(\.secondaryElements)
+                elements(secondary:true)
             }
             if widget.showsUtilization || hasTwoRows {
                 Section {
@@ -160,7 +160,8 @@ private struct DisplayControls: View {
     }
 
     private var hasTwoRows: Bool {
-        options.elements?.isEmpty == false && options.secondaryElements?.isEmpty == false
+        options.elements?.isEmpty == false && options.elements?.contains(.ring) == false &&
+            options.secondaryElements?.isEmpty == false
     }
 
     private var rowOrder: some View {
@@ -174,10 +175,12 @@ private struct DisplayControls: View {
         Array(repeating:GridItem(.flexible(),spacing:6),count:4)
     }
 
-    private func elements(_ key: WritableKeyPath<WidgetOptions,Set<Chart>?>) -> some View {
-        LazyVGrid(columns:cardColumns,spacing:6) {
-            ForEach(Chart.available(for:widget).filter { $0 != .bar },id:\.self) { element in
-                elementCard(element, sample:WidgetOptions(elements:[element],secondaryElements:[]),
+    private func elements(secondary: Bool = false) -> some View {
+        let key: WritableKeyPath<WidgetOptions,Set<Chart>?> = secondary ? \.secondaryElements : \.elements
+        return LazyVGrid(columns:cardColumns,spacing:6) {
+            ForEach(Chart.rowChoices(for:widget,secondary:secondary),id:\.self) { element in
+                let ringContents = element == .ring ? options.secondaryElements ?? [] : []
+                elementCard(element, sample:WidgetOptions(elements:[element],secondaryElements:ringContents),
                             enabled:options[keyPath:key]?.contains(element) == true) {
                     edit { value in
                         var selected = value[keyPath:key] ?? []

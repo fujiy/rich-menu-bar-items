@@ -40,6 +40,7 @@
 "数値と使用率バー" = "Value + bar";
 "数値" = "Value";
 "内訳円グラフ" = "Pie chart";
+"リンググラフ" = "Ring chart";
 "履歴グラフ" = "History graph";
 "Disk" = "Disk";
 "Network" = "Network";

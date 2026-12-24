@@ -121,6 +121,19 @@ precondition(abs(expandedRows[0].width - widerDisplay) < 0.01)
 precondition(expandedRows[0].elements[0].width == naturalRows[0].elements[0].width)
 precondition(expandedRows[1].width == naturalRows[1].width)
 
+let ring = WidgetOptions(elements:[.pie, .ring],secondaryElements:[.value, .line, .ring])
+precondition(ring.rowElements(for:.cpu,secondary:true) == [.value])
+precondition(ring.metricRows(for:.cpu,height:45).rows.count == 1)
+precondition(ring.metricRows(for:.cpu,height:45).rows[0].elements.map(\.chart) == [.pie, .ring])
+precondition(!Chart.rowChoices(for:.battery,secondary:true).contains(.systemPowerHistory))
+restored.options[DisplayGroup.builtin.rawValue]?[Widget.cpu.rawValue] = ring
+restored.options[DisplayGroup.builtin.rawValue]?[Widget.battery.rawValue] =
+    WidgetOptions(chart:.batteryIcon,secondaryChart:.systemPowerHistory)
+let chartPreferences = Preferences(defaults)
+precondition(chartPreferences.options(for:.cpu,group:.builtin).elements == [.pie, .ring])
+precondition(chartPreferences.options(for:.cpu,group:.builtin).secondaryElements == [.value])
+precondition(chartPreferences.options(for:.battery,group:.builtin).secondaryElements == [])
+
 let network = WidgetOptions(elements:[.label, .value],secondaryElements:[]).metricRows(for:.network,height:45).rows[0]
 precondition(network.fontSize == 16 && network.valueFontSize == 10)
 
