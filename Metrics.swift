@@ -67,10 +67,27 @@ struct Reading: Equatable {
     var symbol: String? = nil
     var signalLevel: Double? = nil
     var accessorySymbol: String? = nil
-    var chargeMinutes: Int? = nil
+    var batteryMinutes: Int? = nil
     var batteryOnAC: Bool? = nil
     var batteryCharging = false
+    var batteryChargingPaused = false
     var sensors: [Chart:Double] = [:]
+
+    var batteryTimeText: String? {
+        if batteryChargingPaused {
+            return sensors[.inputPower].map { localized("%.0f W",$0) }
+        }
+        guard let batteryMinutes, batteryMinutes > 0 else { return nil }
+        if batteryMinutes < 60 { return "\(batteryMinutes)m" }
+        let hours = (Double(batteryMinutes) / 60).formatted(.number.precision(.fractionLength(0...1)))
+        return "\(hours)h"
+    }
+
+    var batteryTimeDetail: String? {
+        guard let value = batteryTimeText else { return nil }
+        let title = batteryChargingPaused ? "入力電力：%@" : batteryCharging ? "充電完了まで約%@" : "バッテリー駆動で残り約%@"
+        return localized(title,value)
+    }
 }
 
 enum BatteryPowerState: String, Codable {
@@ -172,8 +189,9 @@ final class Sampler {
             case .battery: result[w] = battery()
             case .sound: result[w] = sound()
             }
-            guard let styles = sensors[w] else { continue }
+            guard var styles = sensors[w] else { continue }
             var reading = result[w] ?? Reading(value:"—", detail:"")
+            if reading.batteryChargingPaused { styles.insert(.inputPower) }
             for style in styles {
                 switch style {
                 case .temperature: reading.sensors[style] = smc.temperature(for:w)
@@ -303,8 +321,11 @@ final class Sampler {
             let charging = d[kIOPSIsChargingKey] as? Bool == true
             let charged = d[kIOPSIsChargedKey] as? Bool == true
             let state = charging ? "充電中" : ac ? (charged ? "充電完了" : "電源接続・充電停止中") : "バッテリー駆動"
-            let minutes = d[kIOPSTimeToFullChargeKey] as? Int
-            return Reading(value: percent(fraction), detail: localized(state), level: fraction, accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil, chargeMinutes: charging ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil, batteryOnAC: ac, batteryCharging: charging)
+            let minutes = charging ? d[kIOPSTimeToFullChargeKey] as? Int : ac ? nil : d[kIOPSTimeToEmptyKey] as? Int
+            return Reading(value: percent(fraction), detail: localized(state), level: fraction,
+                           accessorySymbol: charging ? "bolt.fill" : ac ? "powerplug.fill" : nil,
+                           batteryMinutes: minutes, batteryOnAC: ac, batteryCharging: charging,
+                           batteryChargingPaused: ac && !charging && !charged)
         }
         return nil
     }

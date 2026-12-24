@@ -34,11 +34,12 @@ enum Chart: String, CaseIterable, Codable {
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
     case connection = "接続状態アイコン"
     case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
+    case batteryTime = "バッテリー残り時間"
     case temperature = "温度", systemPower = "システム電力", inputPower = "入力電力"
     case systemPowerHistory = "消費電力グラフ"
 
     static func available(for widget: Widget) -> [Self] {
-        if widget == .battery { return [.batteryIcon, .batteryPercent, .temperature, .systemPower, .inputPower, .systemPowerHistory] }
+        if widget == .battery { return [.batteryIcon, .batteryPercent, .batteryTime, .temperature, .systemPower, .inputPower, .systemPowerHistory] }
         guard widget.isMetric else { return [] }
         var styles: [Self] = [.label, .value]
         if widget == .cpu || widget == .gpu { styles.append(.temperature) }
@@ -76,6 +77,7 @@ enum Chart: String, CaseIterable, Codable {
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
         case .value, .batteryPercent: examples = ["99%"]
         case .temperature: examples = ["99℃"]
+        case .batteryTime: examples = ["59m", "99.9h", "999 W"]
         case .systemPower, .inputPower: examples = ["999 W"]
         default: return widget.width
         }
@@ -547,6 +549,8 @@ final class Strip: NSView {
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
+        case .batteryTime:
+            metricText(reading?.batteryTimeText ?? "—",size:size,in:rect)
         case .temperature, .systemPower, .inputPower:
             metricText(style.sensorText(reading),size:size,in:rect)
         case .connection:
@@ -1262,7 +1266,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
                     menu.detail(localized("電源：%@", localized(ac ? "電源アダプタ" : "バッテリー")))
                 }
                 if r.batteryOnAC == true { menu.detail(r.detail) }
-                if let minutes = r.chargeMinutes { menu.detail(localized("フル充電まで約%d分", minutes)) }
+                if let detail = r.batteryTimeDetail { menu.detail(detail) }
                 if opening, let ac = r.batteryOnAC {
                     let item = menu.addItem(withTitle:localized("電力モード：%@", "…"),action:nil,keyEquivalent:"")
                     queue.async { [sampler, weak item] in

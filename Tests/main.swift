@@ -12,13 +12,26 @@ precondition(transferRates([10, 999]) == ["10 B/s", "999 B/s"])
 precondition(Chart.available(for:.network).contains(.connection))
 precondition(!Chart.available(for:.disk).contains(.connection))
 precondition(Widget.allCases.filter { Chart.available(for:$0).contains(.temperature) } == [.battery, .cpu, .gpu])
-for style in [Chart.systemPower, .inputPower, .systemPowerHistory] {
+for style in [Chart.batteryTime, .systemPower, .inputPower, .systemPowerHistory] {
     precondition(Widget.allCases.filter { Chart.available(for:$0).contains(style) } == [.battery])
 }
 precondition(Chart.systemPowerHistory.showsHistory)
 precondition(BatteryPowerState(onAC:true,charging:true) == .charging)
 precondition(BatteryPowerState(onAC:true,charging:false) == .pluggedIn)
 precondition(BatteryPowerState(onAC:false,charging:false) == .onBattery)
+
+var batteryEstimate = Reading(value:"90%", detail:"", batteryMinutes:45, batteryOnAC:true, batteryCharging:true)
+precondition(batteryEstimate.batteryTimeText == "45m")
+precondition(batteryEstimate.batteryTimeDetail == localized("充電完了まで約%@","45m"))
+batteryEstimate = Reading(value:"90%", detail:"", batteryMinutes:120, batteryOnAC:false)
+precondition(batteryEstimate.batteryTimeText == "2h")
+precondition(batteryEstimate.batteryTimeDetail == localized("バッテリー駆動で残り約%@","2h"))
+batteryEstimate.batteryMinutes = -1
+precondition(batteryEstimate.batteryTimeText == nil)
+batteryEstimate = Reading(value:"90%", detail:"", batteryOnAC:true, batteryChargingPaused:true, sensors:[.inputPower:17])
+precondition(batteryEstimate.batteryTimeText == Chart.inputPower.sensorText(batteryEstimate))
+precondition(batteryEstimate.batteryTimeDetail == localized("入力電力：%@",Chart.inputPower.sensorText(batteryEstimate)))
+precondition(Reading(value:"100%", detail:"", batteryOnAC:true).batteryTimeText == nil)
 
 let importedBattery = BatteryHistoryStore.logPoints("""
 2026-12-15 12:00:03 +0900 Sleep Using AC (Charge:55%)

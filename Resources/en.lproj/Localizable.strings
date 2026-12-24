@@ -71,7 +71,9 @@
 "Bluetooth設定…" = "Bluetooth Settings…";
 "バッテリー設定…" = "Battery Settings…";
 "利用可能な機器なし" = "No available devices";
-"フル充電まで約%d分" = "About %d min until fully charged";
+"充電完了まで約%@" = "About %@ until charging completes";
+"バッテリー駆動で残り約%@" = "About %@ remaining on battery";
+"入力電力：%@" = "Input power: %@";
 "電源：%@" = "Power Source: %@";
 "電源アダプタ" = "Power Adapter";
 "電力モード：%@" = "Energy Mode: %@";
@@ -108,6 +110,7 @@
 "接続状態アイコン" = "Connection icon";
 "バッテリーアイコン" = "Battery icon";
 "バッテリー残量" = "Battery percentage";
+"バッテリー残り時間" = "Battery time remaining";
 "温度" = "Temperature";
 "システム電力" = "System power";
 "入力電力" = "Input power";
