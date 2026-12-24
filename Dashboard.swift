@@ -850,7 +850,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         var slot: Int
     }
     private var panels: [PanelKey:TopPanel] = [:]
-    private let nativeItems = CommandLine.arguments.contains("--native-items")
+    private let nativeItems = !CommandLine.arguments.contains("--overlay-items")
     private var nativeStrips: [Int:Strip] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
     private var items: [Int:NSStatusItem] = [:]
