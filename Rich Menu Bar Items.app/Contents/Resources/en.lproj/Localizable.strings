@@ -64,6 +64,8 @@
 "volume.detail" = "Output volume %@";
 "出力機器側で音量調整" = "Volume controlled by the output device";
 "音量" = "Volume";
+"出力先アイコン" = "Output icon";
+"音量バー" = "Volume bar";
 "出力先" = "Output";
 "入力先" = "Input";
 "Bluetooth機器" = "Bluetooth Devices";

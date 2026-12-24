@@ -79,10 +79,18 @@ precondition(!preferences.warnings)
 let battery = preferences.options(for:.battery,group:.builtin)
 precondition(battery.elements == [.batteryIcon] && battery.secondaryElements == [.batteryPercent])
 precondition(preferences.options(for:.battery,group:.external).elements == [.batteryIcon])
+let sound = preferences.options(for:.sound,group:.builtin)
+precondition(sound.elements == [.soundIcon] && sound.secondaryElements == [.volumeBar])
+precondition(preferences.options(for:.sound,group:.external).secondaryElements == [])
+for widget in [Widget.battery, .sound] {
+    precondition(Chart.rowChoices(for:widget,secondary:false).contains(.ring))
+    precondition(!Chart.rowChoices(for:widget,secondary:true).contains(.ring))
+}
 preferences.warnings = true
 preferences.options[DisplayGroup.builtin.rawValue] = [
     Widget.battery.rawValue: WidgetOptions(chart:.systemPowerHistory, secondaryChart:.inputPower),
-    Widget.cpu.rawValue: WidgetOptions(chart:.filledValue, secondaryChart:.temperature, secondaryAbove:true)
+    Widget.cpu.rawValue: WidgetOptions(chart:.filledValue, secondaryChart:.temperature, secondaryAbove:true),
+    Widget.sound.rawValue: WidgetOptions(auxiliary:false, secondaryAbove:true)
 ]
 precondition(Preferences(defaults).warnings)
 let restored = Preferences(defaults)
@@ -91,6 +99,14 @@ precondition(restoredBattery.elements == [.systemPowerHistory] && restoredBatter
 let restoredCPU = restored.options(for:.cpu,group:.builtin)
 precondition(restoredCPU.elements == [.value] && restoredCPU.secondaryElements == [.temperature])
 precondition(restoredCPU.secondaryAbove == true && restoredCPU.showsBar == true)
+let restoredSound = restored.options(for:.sound,group:.builtin)
+precondition(restoredSound.elements == [.soundIcon] && restoredSound.secondaryElements == [])
+precondition(restoredSound.secondaryAbove == true)
+restored.options[DisplayGroup.external.rawValue,default:[:]][Widget.sound.rawValue] =
+    WidgetOptions(elements:[.ring],secondaryElements:[.volume])
+let ringSound = Preferences(defaults).options(for:.sound,group:.external)
+precondition(ringSound.rowElements(for:.sound,secondary:true) == [.volume])
+precondition(ringSound.metricRows(for:.sound,height:45).rows[0].elements.map(\.chart) == [.ring])
 precondition(restored.options(for:.battery,group:.external).elements == [.batteryIcon])
 restored.options[DisplayGroup.builtin.rawValue]?[Widget.cpu.rawValue]?.elements = [.label, .temperature, .line]
 let migrated = restored.options(for:.cpu,group:.builtin)

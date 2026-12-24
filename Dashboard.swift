@@ -36,11 +36,13 @@ enum Chart: String, CaseIterable, Codable {
     case connection = "接続状態アイコン"
     case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
     case batteryTime = "バッテリー残り時間"
+    case soundIcon = "出力先アイコン", volume = "音量", volumeBar = "音量バー"
     case temperature = "温度", systemPower = "システム電力", inputPower = "入力電力"
     case systemPowerHistory = "消費電力グラフ"
 
     static func available(for widget: Widget) -> [Self] {
-        if widget == .battery { return [.batteryIcon, .batteryPercent, .batteryTime, .temperature, .systemPower, .inputPower, .systemPowerHistory] }
+        if widget == .battery { return [.batteryIcon, .batteryPercent, .batteryTime, .temperature, .systemPower, .inputPower, .ring, .systemPowerHistory] }
+        if widget == .sound { return [.soundIcon, .volume, .volumeBar, .ring] }
         guard widget.isMetric else { return [] }
         var styles: [Self] = [.label, .value]
         if widget == .cpu || widget == .gpu { styles.append(.temperature) }
@@ -81,11 +83,11 @@ enum Chart: String, CaseIterable, Codable {
         case .label:
             return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size),
                                               .useGlyphPathBounds).width
-        case .pie, .batteryIcon, .connection: return 30
+        case .pie, .batteryIcon, .connection, .soundIcon, .volumeBar: return 30
         case .ring: return 36
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
-        case .value, .batteryPercent: examples = ["99%"]
+        case .value, .batteryPercent, .volume: examples = ["99%"]
         case .temperature: examples = ["99℃"]
         case .batteryTime: examples = ["59m", "99.9h", "999 W"]
         case .systemPower, .inputPower: examples = ["999 W"]
@@ -240,12 +242,19 @@ final class Preferences: ObservableObject {
         let override = options[group.rawValue]?[w.rawValue] ?? WidgetOptions()
         var resolved = override
         resolved.auxiliary = override.auxiliary ?? (group == .builtin)
-        if override.secondaryElements == nil, w.isMetric || w == .battery {
-            let primary = override.chart ?? (w == .battery ? .batteryIcon : chart(w))
-            let secondary = override.secondaryChart ?? (w == .battery ? .batteryPercent : .label)
+        let available = Chart.available(for:w)
+        if override.secondaryElements == nil, !available.isEmpty {
+            let defaults: (primary: Chart, secondary: Chart)
+            switch w {
+            case .battery: defaults = (.batteryIcon, .batteryPercent)
+            case .sound: defaults = (.soundIcon, .volumeBar)
+            default: defaults = (chart(w), .label)
+            }
+            let primary = override.chart ?? defaults.primary
+            let secondary = override.secondaryChart ?? defaults.secondary
             let legacyPrimary = Set(primary.displayElements)
             let legacySecondary = Set(resolved.auxiliary == true ? secondary.displayElements : [])
-            let enabled = (override.elements ?? legacyPrimary.union(legacySecondary)).intersection(Chart.available(for:w))
+            let enabled = (override.elements ?? legacyPrimary.union(legacySecondary)).intersection(available)
             // Restore the old row assignments for items kept in the single-row settings.
             resolved.secondaryElements = enabled.intersection(legacySecondary).subtracting([.bar])
             resolved.elements = enabled.subtracting(legacySecondary.subtracting(legacyPrimary)).subtracting([.bar])
@@ -513,22 +522,10 @@ final class Strip: NSView {
                              width:content.width,height:availableHeight-auxiliaryHeight)
         let auxiliary = CGRect(x:content.minX,y:secondaryAbove ? primary.maxY+gap : content.minY,
                                width:content.width,height:auxiliaryHeight)
-        switch w {
-        case .clock:
+        if w == .clock {
             let strings = dashboard.timeStrings()
             text(strings.0, min(CGFloat(options.clockSize ?? 15),primary.height), primary, .medium)
             if secondary { text(strings.1, 11*scale, auxiliary) }
-        case .sound:
-            symbol(reading?.symbol ?? "speaker", in: primary)
-            guard secondary else { return }
-            if let v = reading?.level {
-                let track = CGRect(x:auxiliary.midX-13,y:auxiliary.midY-2,width:26,height:4)
-                inkColor.withAlphaComponent(0.23).setFill()
-                NSBezierPath(roundedRect:track,xRadius:2,yRadius:2).fill()
-                inkColor.setFill()
-                NSBezierPath(roundedRect:CGRect(x:track.minX,y:track.minY,width:track.width*v,height:4),xRadius:2,yRadius:2).fill()
-            } else { text(reading?.value ?? "—", 11*scale, auxiliary) }
-        default: break
         }
     }
 
@@ -570,6 +567,21 @@ final class Strip: NSView {
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
+        case .soundIcon:
+            symbol(reading?.symbol ?? "speaker", in:rect)
+        case .volumeBar:
+            guard let level = reading?.level else {
+                metricText(reading?.value ?? "—",size:size,in:rect)
+                return
+            }
+            let width = min(26,rect.width)
+            let height = min(4,rect.height)
+            let track = CGRect(x:rect.midX-width/2,y:rect.midY-height/2,width:width,height:height)
+            inkColor.withAlphaComponent(0.23).setFill()
+            NSBezierPath(roundedRect:track,xRadius:height/2,yRadius:height/2).fill()
+            let fill = CGRect(x:track.minX,y:track.minY,width:width*min(1,max(0,level)),height:height)
+            inkColor.setFill()
+            NSBezierPath(roundedRect:fill,xRadius:min(height,fill.width)/2,yRadius:height/2).fill()
         case .batteryTime:
             metricText(reading?.batteryTimeText ?? "—",size:size,in:rect)
         case .temperature, .systemPower, .inputPower:
@@ -594,7 +606,7 @@ final class Strip: NSView {
                 metricText(label,size:size,in:labelRect,name:true)
                 metricText(values[index],size:size,in:valueRect)
             }
-        case .value, .batteryPercent:
+        case .value, .batteryPercent, .volume:
             metricText(reading?.value ?? "—",size:size,in:rect)
         case .label:
             metricText(localized(widget.rawValue),size:size,in:rect,name:true)
@@ -612,10 +624,18 @@ final class Strip: NSView {
         let ring = NSBezierPath(ovalIn:outer)
         ring.append(NSBezierPath(ovalIn:inner))
         ring.windingRule = .evenOdd
+        let usesLevel = widget == .battery || widget == .sound
+        let parts: [Double]
+        if usesLevel, let level = reading?.level, level.isFinite {
+            let fraction = min(1,max(0,level))
+            parts = [fraction, 1-fraction]
+        } else {
+            parts = reading?.parts ?? []
+        }
         context.saveGState()
         ring.addClip()
-        let endAngle = drawPieSegments(reading?.parts ?? [], center:center, radius:radius,
-                                       omitLast:widget.showsUtilization)
+        let endAngle = drawPieSegments(parts, center:center, radius:radius,
+                                       omitLast:usesLevel || widget.showsUtilization)
         context.restoreGState()
         if endAngle < 90 {
             let outline = NSBezierPath()
@@ -925,7 +945,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var lastClockUnit = -1
     private var nextLayoutCheck = 0.0
     private var sampledWidgets: Set<Widget> {
-        if settings?.isVisible == true, let previewWidget, previewWidget.isMetric || previewWidget == .battery {
+        if settings?.isVisible == true, let previewWidget, previewWidget != .clock {
             return selected.union([previewWidget])
         }
         return selected
