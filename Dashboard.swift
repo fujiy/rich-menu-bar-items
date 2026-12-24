@@ -418,26 +418,36 @@ final class Strip: NSView {
         let scale = min(rect.width/size.width, rect.height/size.height, 1)
         let dest = NSRect(x:rect.midX-size.width*scale/2,y:rect.midY-size.height*scale/2,width:size.width*scale,height:size.height*scale)
         let tinted = tintedSymbol(image)
-        let badgeScale: CGFloat = overlay == "powerplug.fill" ? 0.44 : 0.78
         guard let overlay,
-              let badge = NSImage(systemSymbolName: overlay, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: pointSize * scale * badgeScale, weight: .bold)),
               let context = NSGraphicsContext.current?.cgContext else {
             tinted.draw(in: dest)
             return
         }
 
-        let centerX = overlay == "powerplug.fill" ? dest.midX - 1 : dest.midX
-        let badgeRect = CGRect(x: centerX - badge.size.width / 2, y: dest.midY - badge.size.height / 2,
+        let isPlug = overlay == "powerplug.fill"
+        let badgeScale: CGFloat = isPlug ? 0.50 : 0.88
+        guard
+              let badge = NSImage(systemSymbolName: overlay, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: pointSize * scale * badgeScale, weight: .medium)) else {
+            tinted.draw(in: dest)
+            return
+        }
+
+        let badgeRect = CGRect(x: -badge.size.width / 2, y: -badge.size.height / 2,
                                width: badge.size.width, height: badge.size.height)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         tinted.draw(in: dest)
+        context.saveGState()
+        context.translateBy(x: dest.midX - scale, y: dest.midY)
+        // The system menu bar uses an upright plug with its prongs at the top.
+        if isPlug { context.rotate(by: .pi / 2) }
         // Cut a transparent keyline so the mark stays legible across the charge fill.
         for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
             badge.draw(in: badgeRect.offsetBy(dx: CGFloat(dx), dy: CGFloat(dy)),
                        from: .zero, operation: .destinationOut, fraction: 1)
         }
         tintedSymbol(badge).draw(in: badgeRect)
+        context.restoreGState()
         context.endTransparencyLayer()
     }
     private func nativeDrawingScreen() -> NSScreen? {
