@@ -618,7 +618,7 @@ final class Strip: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let center = CGPoint(x:rect.midX,y:rect.midY)
         let radius = min(rect.height,rect.width) * 0.48
-        let innerRadius = radius * 0.76
+        let innerRadius = radius * 0.88
         let outer = CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2)
         let inner = outer.insetBy(dx:radius-innerRadius,dy:radius-innerRadius)
         let ring = NSBezierPath(ovalIn:outer)
