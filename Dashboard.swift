@@ -616,9 +616,10 @@ final class Strip: NSView {
         ring.addClip()
         drawPieSegments(reading?.parts ?? [], center:center, radius:radius)
         context.restoreGState()
+        let outline = NSBezierPath(ovalIn:outer)
         inkColor.withAlphaComponent(0.5).setStroke()
-        ring.lineWidth = 0.5
-        ring.stroke()
+        outline.lineWidth = 0.5
+        outline.stroke()
 
         guard !contents.isEmpty else { return }
         let row = MetricRow(contents,widget:widget,y:0,height:22,size:14)
