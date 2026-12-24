@@ -1,0 +1,37 @@
+"Rich Menu Bar Items.app/Contents/Resources/ja.lproj/Localizable.strings"
+  s_fde72a440914b4::t_d5f54d3d8f38ac 67-68
+Tests/main.swift
+  s_fde72a440914b4::t_9fa84c40ad88d1 82-88,92-93,102-109
+Dashboard.swift
+  s_fde72a440914b4::t_9fa84c40ad88d1 39,45,90,609
+  s_fde72a440914b4::t_da7d5abcec48cd 44,86,245-254,257,525,570-584,627-634,637-638,948
+Resources/en.lproj/Localizable.strings
+  s_fde72a440914b4::t_da7d5abcec48cd 67-68
+Resources/ja.lproj/Localizable.strings
+  s_fde72a440914b4::t_da7d5abcec48cd 67-68
+"Rich Menu Bar Items.app/Contents/_CodeSignature/CodeResources"
+  s_fde72a440914b4::t_7d1f791bebba4f 20,38,59,77
+"Rich Menu Bar Items.app/Contents/Resources/en.lproj/Localizable.strings"
+  s_fde72a440914b4::t_d5f54d3d8f38ac 67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "07e4b2b20af59fd4025b293feaa2f1bd6d3f1da7",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_fde72a440914b4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a6fb-3c34-7853-8a15-e6a50e35db78",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
