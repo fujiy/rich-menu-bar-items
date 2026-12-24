@@ -614,18 +614,15 @@ final class Strip: NSView {
         ring.windingRule = .evenOdd
         context.saveGState()
         ring.addClip()
-        drawPieSegments(reading?.parts ?? [], center:center, radius:radius)
+        let endAngle = drawPieSegments(reading?.parts ?? [], center:center, radius:radius,
+                                       omitLast:widget.showsUtilization)
         context.restoreGState()
-        if let reading, reading.parts.contains(where: { $0 > 0 }) {
-            let used = widget.showsUtilization ? reading.level ?? 0 : 1
-            if used > 0 {
-                let outline = NSBezierPath()
-                outline.appendArc(withCenter:center,radius:radius,
-                                  startAngle:90,endAngle:90-360*used,clockwise:true)
-                inkColor.withAlphaComponent(0.5).setStroke()
-                outline.lineWidth = 0.5
-                outline.stroke()
-            }
+        if endAngle < 90 {
+            let outline = NSBezierPath()
+            outline.appendArc(withCenter:center,radius:radius,startAngle:90,endAngle:endAngle,clockwise:true)
+            inkColor.withAlphaComponent(0.5).setStroke()
+            outline.lineWidth = 0.5
+            outline.stroke()
         }
 
         guard !contents.isEmpty else { return }
@@ -646,14 +643,17 @@ final class Strip: NSView {
         let outline = NSBezierPath(ovalIn: CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2))
         inkColor.withAlphaComponent(0.5).setStroke()
         outline.stroke()
-        drawPieSegments(parts, center:center, radius:radius)
+        _ = drawPieSegments(parts, center:center, radius:radius)
     }
 
-    private func drawPieSegments(_ parts: [Double], center: CGPoint, radius: CGFloat) {
+    private func drawPieSegments(_ parts: [Double], center: CGPoint, radius: CGFloat,
+                                 omitLast: Bool = false) -> CGFloat {
         let total = parts.reduce(0,+)
-        guard total > 0 else { return }
         var start: CGFloat = 90
-        for (i,value) in parts.enumerated() where value > 0 {
+        guard total > 0 else { return start }
+        // The unused share still contributes to the total angle.
+        let visibleParts = omitLast ? parts.dropLast() : parts[...]
+        for (i,value) in visibleParts.enumerated() where value > 0 {
             let end = start - 360 * value / total
             let wedge = NSBezierPath()
             wedge.move(to:center)
@@ -664,6 +664,7 @@ final class Strip: NSView {
             wedge.fill()
             start = end
         }
+        return start
     }
 
     private func batteryLevelHistory(in bounds: CGRect) {
