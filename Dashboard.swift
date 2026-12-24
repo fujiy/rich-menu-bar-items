@@ -765,6 +765,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var nativeStrips: [Int:Strip] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
     private var items: [Int:NSStatusItem] = [:]
+    private var hiddenItems: [Int:NSStatusItem] = [:]
     private var slotOrder: [Int] = []
     private var fallback: NSStatusItem?
     private var dragTimer: Timer?
@@ -810,12 +811,20 @@ final class Dashboard: NSObject, NSMenuDelegate {
         for slot in prefs.assignments.indices.reversed() {
             let widget = prefs.assignments[slot]
             guard selected.contains(widget) else {
-                if let item = items.removeValue(forKey:slot) { NSStatusBar.system.removeStatusItem(item) }
+                if let item = items.removeValue(forKey:slot) {
+                    // AppKit can leave a recreated item without a status bar window.
+                    item.isVisible = false
+                    hiddenItems[slot] = item
+                }
                 continue
             }
             let item: NSStatusItem
             if let existing = items[slot] {
                 item = existing
+            } else if let hidden = hiddenItems.removeValue(forKey:slot) {
+                item = hidden
+                items[slot] = item
+                item.isVisible = true
             } else {
                 let name = "DynamicSeaSlot\(slot)"
                 // A default for new installations. User moves are saved by AppKit.
