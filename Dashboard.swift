@@ -537,7 +537,7 @@ final class Strip: NSView {
         let spacing = previewOptions == nil || previewUsesSlotSpacing ? CGFloat(dashboard.prefs.iconSpacing) : 0
         let layout = options.metricRows(for:widget,height:bounds.height,availableWidth:bounds.width-spacing-2 * options.horizontalPadding)
         if options.showsBar == true {
-            let width = layout.content.width > 0 ? layout.content.width : widget.width-2
+            let width = layout.content.width > 0 ? layout.content.width + 6 : widget.width-2
             let rect = CGRect(x:bounds.midX-width/2,y:bounds.minY+layout.content.minY,width:width,height:layout.content.height)
             inkColor.withAlphaComponent(0.08).setFill()
             rect.fill()
