@@ -785,7 +785,7 @@ final class Strip: NSView {
     }
 
     private func stackedHistory(_ samples: [SamplePoint], widget: Widget, in rect: CGRect, now: Double, duration: Double) {
-        let colors: [NSColor] = widget == .cpu ? [.systemBlue, .systemRed] : [.systemBlue, .systemOrange, .systemPurple]
+        let colors = detailSeriesColors(for: widget)
         var segment: [SamplePoint] = []
         func drawSegment() {
             guard !segment.isEmpty else { return }
@@ -799,7 +799,7 @@ final class Strip: NSView {
                 for sample in segment { path.line(to:point(sample,index+1)) }
                 for sample in segment.reversed() { path.line(to:point(sample,index)) }
                 path.close()
-                color.withAlphaComponent(0.7).setFill()
+                color.setFill()
                 path.fill()
             }
         }

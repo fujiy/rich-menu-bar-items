@@ -53,7 +53,7 @@ final class MetricMenu: NSView {
         let offset: CGFloat = widget == .gpu ? 0 : 20
         if widget != .gpu {
             let names = widget == .cpu ? ["ユーザ", "システム"] : ["匿名", "固定", "圧縮"]
-            let colors: [NSColor] = widget == .cpu ? [.systemBlue, .systemRed] : [.systemBlue, .systemOrange, .systemPurple]
+            let colors = detailSeriesColors(for: widget)
             for (i, name) in names.enumerated() {
                 let item = label("● " + localized(name), CGFloat(14 + i * 100), 114, 100)
                 item.textColor = colors[i]
@@ -166,4 +166,9 @@ private extension NSView {
         addSubview(field)
         return field
     }
+}
+
+func detailSeriesColors(for widget: Widget) -> [NSColor] {
+    let levels: [CGFloat] = widget == .cpu ? [0.85, 0.45] : [0.85, 0.55, 0.3]
+    return levels.map { NSColor.labelColor.withAlphaComponent($0) }
 }
