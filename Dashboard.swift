@@ -703,7 +703,7 @@ final class Strip: NSView {
                 plot.minX + plot.width * min(1,max(0,time.timeIntervalSince(history.start)/duration))
             }
             for interval in history.states {
-                interval.state.color.withAlphaComponent(0.24).setFill()
+                interval.state.color.withAlphaComponent(interval.state.color.alphaComponent * 0.32).setFill()
                 CGRect(x:x(interval.start),y:plot.minY,width:x(interval.end)-x(interval.start),height:plot.height).fill()
             }
             inkColor.withAlphaComponent(0.82).setFill()
