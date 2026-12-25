@@ -77,7 +77,7 @@ enum Chart: String, CaseIterable, Codable {
         return width + 2
     }
 
-    func width(for widget: Widget, size: CGFloat) -> CGFloat {
+    func width(for widget: Widget, size: CGFloat, secondary: Bool = false) -> CGFloat {
         let examples: [String]
         switch self {
         case .label:
@@ -96,7 +96,7 @@ enum Chart: String, CaseIterable, Codable {
         let valueWidth = examples.map {
             CTLineGetTypographicBounds(textLine($0,size:size,smallerUnit:true),nil,nil,nil)
         }.max() ?? 0
-        return valueWidth + (self == .value && widget.isTransfer ? Self.transferPrefixWidth(size:size) : 0)
+        return valueWidth + (self == .value && widget.isTransfer && !secondary ? Self.transferPrefixWidth(size:size) : 0)
     }
 
     func sensorText(_ reading: Reading?) -> String {
@@ -143,15 +143,17 @@ struct MetricRow {
     let valueFontSize: CGFloat
     let spacing: CGFloat
 
-    init(_ charts: [Chart], widget: Widget, y: CGFloat, height: CGFloat, size: CGFloat) {
+    let secondary: Bool
+    init(_ charts: [Chart], widget: Widget, y: CGFloat, height: CGFloat, size: CGFloat, secondary: Bool = false) {
         self.y = y
+        self.secondary = secondary
         self.height = height
         let fontSize = min(size,height)
-        let valueFontSize = widget.isTransfer ? min(fontSize,height/2,10) : fontSize
+        let valueFontSize = widget.isTransfer && !secondary ? min(fontSize,height/2,10) : fontSize
         self.fontSize = fontSize
         self.valueFontSize = valueFontSize
         spacing = CTLineGetTypographicBounds(textLine(" ",size:fontSize),nil,nil,nil)
-        elements = charts.map { ($0, $0.width(for:widget,size:$0 == .value ? valueFontSize : fontSize)) }
+        elements = charts.map { ($0, $0.width(for:widget,size:$0 == .value ? valueFontSize : fontSize,secondary:secondary)) }
     }
 
     mutating func expandHistory(to availableWidth: CGFloat) {
@@ -189,27 +191,23 @@ struct WidgetOptions: Codable {
         let secondary = primary.contains(.ring) ? [] : rowElements(for:widget,secondary:true)
         let twoRows = !primary.isEmpty && !secondary.isEmpty
         let primaryTransfer = widget.isTransfer && primary.contains(.value)
-        let secondaryTransfer = widget.isTransfer && secondary.contains(.value)
-        let hasTransfer = primaryTransfer || secondaryTransfer
         let scale = min(1,height/40)
-        let topPadding: CGFloat = hasTransfer ? 2 : 6
-        let bottomPadding = twoRows && !hasTransfer ? 3 * scale : topPadding
+        let topPadding: CGFloat = primaryTransfer ? 2 : 6
+        let bottomPadding = twoRows && !primaryTransfer ? 3 * scale : topPadding
         let contentHeight = max(0,height-topPadding-bottomPadding)
         var rows: [MetricRow]
         if twoRows {
             let rowHeight = max(0,contentHeight-scale)
-            let secondaryShare: CGFloat
-            if primaryTransfer { secondaryShare = secondaryTransfer ? 0.5 : 0.30 }
-            else { secondaryShare = secondaryTransfer ? 0.64 : 1 / 2.6 }
+            let secondaryShare = primaryTransfer ? 0.30 : 1 / 2.6
             let secondaryHeight = rowHeight * secondaryShare
             let primaryHeight = rowHeight - secondaryHeight
             let primaryY = bottomPadding + (secondaryAbove == true ? 0 : secondaryHeight+scale)
             let secondaryY = bottomPadding + (secondaryAbove == true ? primaryHeight+scale : 0)
             rows = [MetricRow(primary,widget:widget,y:primaryY,height:primaryHeight,size:16*scale),
-                    MetricRow(secondary,widget:widget,y:secondaryY,height:secondaryHeight,size:11*scale)]
+                    MetricRow(secondary,widget:widget,y:secondaryY,height:secondaryHeight,size:11*scale,secondary:true)]
         } else {
             let elements = primary.isEmpty ? secondary : primary
-            rows = [MetricRow(elements,widget:widget,y:bottomPadding,height:contentHeight,size:16*scale)]
+            rows = [MetricRow(elements,widget:widget,y:bottomPadding,height:contentHeight,size:16*scale,secondary:primary.isEmpty)]
         }
         let targetWidth = max(availableWidth,rows.map(\.width).max() ?? 0)
         for index in rows.indices { rows[index].expandHistory(to:targetWidth) }
@@ -561,13 +559,13 @@ final class Strip: NSView {
                 drawRing(widget, reading:reading, contents:ringContents, in:rect.insetBy(dx:0,dy:-2))
             } else {
                 let size = element.chart == .value ? row.valueFontSize : row.fontSize
-                drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size, centered:row.elements.count == 1)
+                drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size, centered:row.elements.count == 1,secondary:row.secondary)
             }
             x += element.width + row.spacing
         }
     }
 
-    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, centered: Bool) {
+    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, centered: Bool, secondary: Bool) {
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
@@ -596,7 +594,7 @@ final class Strip: NSView {
             if let reading { pie(reading.parts,in:rect) } else { text("—",size,rect) }
         case .line, .systemPowerHistory:
             history(widget,in:rect.insetBy(dx:1,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
-        case .value where widget.isTransfer:
+        case .value where widget.isTransfer && !secondary:
             let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
             let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
             let values = speeds.count == 2 ? transferRates(speeds) : ["—", "—"]
@@ -650,7 +648,7 @@ final class Strip: NSView {
         }
 
         guard !contents.isEmpty else { return }
-        let row = MetricRow(contents,widget:widget,y:0,height:22,size:14)
+        let row = MetricRow(contents,widget:widget,y:0,height:22,size:14,secondary:true)
         let scale = min(1,(inner.width-1)/hypot(row.width,row.height))
         guard scale > 0 else { return }
         context.saveGState()
