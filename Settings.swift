@@ -180,7 +180,9 @@ private struct DisplayControls: View {
         return LazyVGrid(columns:cardColumns,spacing:6) {
             ForEach(Chart.rowChoices(for:widget,secondary:secondary),id:\.self) { element in
                 let ringContents = element == .ring ? options.secondaryElements ?? [] : []
-                elementCard(element, sample:WidgetOptions(elements:[element],secondaryElements:ringContents),
+                let sample = secondary ? WidgetOptions(elements:[], secondaryElements:[element])
+                                       : WidgetOptions(elements:[element], secondaryElements:ringContents)
+                elementCard(element, sample:sample,
                             enabled:options[keyPath:key]?.contains(element) == true) {
                     edit { value in
                         var selected = value[keyPath:key] ?? []
