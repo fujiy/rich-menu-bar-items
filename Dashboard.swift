@@ -29,6 +29,7 @@ func metricValueLine(_ value: String, size: CGFloat, width: CGFloat, color: NSCo
 
 enum Chart: String, CaseIterable, Codable {
     case value = "数値", pie = "内訳円グラフ", line = "履歴グラフ", label = "名前"
+    case capacity = "使用量 / 総容量"
     case ring = "リンググラフ"
     case bar = "使用率バー"
     // Retained for decoding older preferences.
@@ -46,7 +47,9 @@ enum Chart: String, CaseIterable, Codable {
         guard widget.isMetric else { return [] }
         var styles: [Self] = [.label, .value]
         if widget == .cpu || widget == .gpu { styles.append(.temperature) }
-        styles += [.pie, .ring, .line]
+        if widget == .disk { styles.append(.capacity) }
+        if widget != .network { styles += [.pie, .ring] }
+        styles.append(.line)
         if widget == .network { styles.append(.connection) }
         if widget.showsUtilization { styles.append(.bar) }
         return styles
@@ -87,6 +90,7 @@ enum Chart: String, CaseIterable, Codable {
         case .ring: return 36
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
+        case .capacity: examples = ["999.99 GB / 999.99 GB"]
         case .value, .batteryPercent, .volume: examples = ["99%"]
         case .temperature: examples = ["99℃"]
         case .batteryTime: examples = ["59m", "99.9h", "999 W"]
@@ -591,9 +595,11 @@ final class Strip: NSView {
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
-            if let reading { pie(reading.parts,in:rect) } else { text("—",size,rect) }
+            if let reading { pie(widget == .disk ? reading.capacityParts : reading.parts,in:rect) } else { text("—",size,rect) }
         case .line, .systemPowerHistory:
             history(widget,in:rect.insetBy(dx:1,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
+        case .capacity:
+            metricText(reading?.capacity ?? "—",size:size,in:rect,centered:centered)
         case .value where widget.isTransfer && !secondary:
             let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
             let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
@@ -632,12 +638,12 @@ final class Strip: NSView {
             let fraction = min(1,max(0,level))
             parts = [fraction, 1-fraction]
         } else {
-            parts = reading?.parts ?? []
+            parts = (widget == .disk ? reading?.capacityParts : reading?.parts) ?? []
         }
         context.saveGState()
         ring.addClip()
         let endAngle = drawPieSegments(parts, center:center, radius:radius,
-                                       omitLast:usesLevel || widget.showsUtilization)
+                                       omitLast:usesLevel || widget.showsUtilization || widget == .disk)
         context.restoreGState()
         if endAngle < 90 {
             let outline = NSBezierPath()

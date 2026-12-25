@@ -195,6 +195,34 @@ private struct DisplayControls: View {
         }.padding(.vertical,3)
     }
 
+    private func caption(_ element: Chart, sample: WidgetOptions) -> String {
+        switch element {
+        case .value where widget.isTransfer:
+            let combined = sample.elements?.isEmpty == true
+            if widget == .network { return combined ? "送受信の合計速度" : "送信・受信速度" }
+            return combined ? "読み書きの合計速度" : "読み込み・書き込み速度"
+        case .line where widget == .network: return "送信・受信速度"
+        case .line where widget == .disk: return "読み込み・書き込み速度"
+        case .pie, .ring:
+            switch widget {
+            case .disk: return "ディスク使用率"
+            case .battery: return "バッテリー残量"
+            case .sound: return "音量"
+            case .cpu: return "CPU使用率の内訳"
+            case .ram: return "メモリ使用量の内訳"
+            default: return "GPU使用率"
+            }
+        case .value, .line, .bar:
+            switch widget {
+            case .cpu: return "CPU使用率"
+            case .gpu: return "GPU使用率"
+            default: return "メモリ使用率"
+            }
+        case .systemPowerHistory: return "システム電力"
+        default: return element.rawValue
+        }
+    }
+
     private func elementCard(_ element: Chart, sample: WidgetOptions, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action:action) {
             VStack(spacing:3) {
@@ -202,7 +230,7 @@ private struct DisplayControls: View {
                     .frame(width:sample.contentWidth(for:widget,height:30),height:30)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                Text(localized(element.rawValue)).font(.caption).multilineTextAlignment(.center)
+                Text(localized(caption(element, sample:sample))).font(.caption).multilineTextAlignment(.center)
             }
             .frame(maxWidth:.infinity)
             .padding(.vertical,5)

@@ -62,6 +62,8 @@ struct Reading: Equatable {
     var warning: WarningColor? = nil
     var value: String
     var detail: String
+    var capacity: String? = nil
+    var capacityParts: [Double] = []
     var parts: [Double] = []
     var level: Double? = nil
     var symbol: String? = nil
@@ -281,7 +283,16 @@ final class Sampler {
         guard !entries.isEmpty else { return nil }
         let read = entries.reduce(UInt64(0)) { $0 + $1["Bytes (Read)"]!.uint64Value }
         let write = entries.reduce(UInt64(0)) { $0 + $1["Bytes (Write)"]!.uint64Value }
-        return transfer(.disk, read, write, source: localized("全ディスク"), labels: (localized("読込"),localized("書込")))
+        var reading = transfer(.disk, read, write, source: localized("全ディスク"), labels: (localized("読込"),localized("書込")))
+        if let volume = try? URL(fileURLWithPath:"/System/Volumes/Data").resourceValues(forKeys:[.volumeTotalCapacityKey, .volumeAvailableCapacityKey]),
+           let total = volume.volumeTotalCapacity, let free = volume.volumeAvailableCapacity,
+           total > 0, (0...total).contains(free) {
+            let used = total - free
+            reading?.capacityParts = [Double(used), Double(free)]
+            reading?.capacity = ByteCountFormatter.string(fromByteCount:Int64(used), countStyle:.decimal)
+                + " / " + ByteCountFormatter.string(fromByteCount:Int64(total), countStyle:.decimal)
+        }
+        return reading
     }
 
     private let store = SCDynamicStoreCreate(nil, "RichMenuBarItems" as CFString, nil, nil)
