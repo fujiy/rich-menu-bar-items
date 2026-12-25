@@ -1,0 +1,32 @@
+Resources/en.lproj/Localizable.strings
+  s_207dd9ef8fbaf3::t_a92079844e4f13 127-148
+Resources/ja.lproj/Localizable.strings
+  s_207dd9ef8fbaf3::t_a92079844e4f13 127-148
+Settings.swift
+  s_207dd9ef8fbaf3::t_a92079844e4f13 198-225,233
+Metrics.swift
+  s_207dd9ef8fbaf3::t_a92079844e4f13 65-66,286-295
+Dashboard.swift
+  s_207dd9ef8fbaf3::t_a92079844e4f13 32,50-52,93,598,601-602,641,646
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1924f17e19124a928b71a6d0ee0ec937ac1c2b8b",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_207dd9ef8fbaf3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ae32-e12a-7ce0-92a9-01cc321c622a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
