@@ -217,11 +217,15 @@ struct WidgetOptions: Codable {
         return (rows, CGRect(x:0,y:bottomPadding,width:width,height:contentHeight))
     }
 
+    var horizontalPadding: CGFloat {
+        showsBar == true || activeElements.contains(where: \.showsHistory) ? 4 : 1
+    }
+
     func contentWidth(for widget: Widget, height: CGFloat = 45) -> CGFloat {
         if elements == nil { return widget.width }
         let width = metricRows(for:widget,height:height).content.width
-        if width == 0 { return showsBar == true ? widget.width : 0 }
-        return ceil(width + 2)
+        if width == 0 { return showsBar == true ? widget.width + 6 : 0 }
+        return ceil(width + 2 * horizontalPadding)
     }
 }
 
@@ -372,10 +376,10 @@ final class Strip: NSView {
         drawText(textLine(string,size:size,weight:weight,color:inkColor),in:rect)
     }
 
-    private func metricText(_ string: String, size: CGFloat, in rect: CGRect, name: Bool = false) {
+    private func metricText(_ string: String, size: CGFloat, in rect: CGRect, centered: Bool = false, name: Bool = false) {
         let line = name ? textLine(string,size:size,color:inkColor)
             : metricValueLine(string,size:size,width:rect.width,color:inkColor)
-        drawText(line,in:rect,alignment:name ? .left : .right)
+        drawText(line,in:rect,alignment:centered ? .center : (name ? .left : .right))
     }
 
     private func drawText(_ line: CTLine, in rect: CGRect, alignment: NSTextAlignment = .center) {
@@ -531,7 +535,7 @@ final class Strip: NSView {
 
     private func drawMetricRows(_ widget: Widget, options: WidgetOptions, reading: Reading?, in bounds: CGRect) {
         let spacing = previewOptions == nil || previewUsesSlotSpacing ? CGFloat(dashboard.prefs.iconSpacing) : 0
-        let layout = options.metricRows(for:widget,height:bounds.height,availableWidth:bounds.width-spacing-2)
+        let layout = options.metricRows(for:widget,height:bounds.height,availableWidth:bounds.width-spacing-2 * options.horizontalPadding)
         if options.showsBar == true {
             let width = layout.content.width > 0 ? layout.content.width : widget.width-2
             let rect = CGRect(x:bounds.midX-width/2,y:bounds.minY+layout.content.minY,width:width,height:layout.content.height)
@@ -557,13 +561,13 @@ final class Strip: NSView {
                 drawRing(widget, reading:reading, contents:ringContents, in:rect.insetBy(dx:0,dy:-2))
             } else {
                 let size = element.chart == .value ? row.valueFontSize : row.fontSize
-                drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size)
+                drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size, centered:row.elements.count == 1)
             }
             x += element.width + row.spacing
         }
     }
 
-    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat) {
+    private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, centered: Bool) {
         switch style {
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
@@ -571,7 +575,7 @@ final class Strip: NSView {
             symbol(reading?.symbol ?? "speaker", in:rect)
         case .volumeBar:
             guard let level = reading?.level else {
-                metricText(reading?.value ?? "—",size:size,in:rect)
+                metricText(reading?.value ?? "—",size:size,in:rect,centered:centered)
                 return
             }
             let width = min(26,rect.width)
@@ -583,15 +587,15 @@ final class Strip: NSView {
             inkColor.setFill()
             NSBezierPath(roundedRect:fill,xRadius:min(height,fill.width)/2,yRadius:height/2).fill()
         case .batteryTime:
-            metricText(reading?.batteryTimeText ?? "—",size:size,in:rect)
+            metricText(reading?.batteryTimeText ?? "—",size:size,in:rect,centered:centered)
         case .temperature, .systemPower, .inputPower:
-            metricText(style.sensorText(reading),size:size,in:rect)
+            metricText(style.sensorText(reading),size:size,in:rect,centered:centered)
         case .connection:
             symbol(reading?.symbol ?? "wifi.slash", in:rect, signalLevel:reading?.signalLevel)
         case .pie:
             if let reading { pie(reading.parts,in:rect) } else { text("—",size,rect) }
         case .line, .systemPowerHistory:
-            history(widget,in:rect.insetBy(dx:3,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
+            history(widget,in:rect.insetBy(dx:1,dy:min(2,rect.height/4)), systemPower:style == .systemPowerHistory)
         case .value where widget.isTransfer:
             let rows = widget == .network ? [("↑", 1), ("↓", 0)] : [("R", 0), ("W", 1)]
             let speeds = reading.map { Array($0.parts.prefix(2)) } ?? []
@@ -607,9 +611,9 @@ final class Strip: NSView {
                 metricText(values[index],size:size,in:valueRect)
             }
         case .value, .batteryPercent, .volume:
-            metricText(reading?.value ?? "—",size:size,in:rect)
+            metricText(reading?.value ?? "—",size:size,in:rect,centered:centered)
         case .label:
-            metricText(localized(widget.rawValue),size:size,in:rect,name:true)
+            metricText(localized(widget.rawValue),size:size,in:rect,centered:centered,name:true)
         case .ring, .bar, .filledLabel, .filledValue: break
         }
     }
