@@ -40,6 +40,7 @@ enum Chart: String, CaseIterable, Codable {
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
     case connection = "接続状態アイコン"
     case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
+    case codexGauge = "残量付きコードアイコン"
     case codexIcon = "コードアイコン", resetTime = "リセットまでの時間"
     case batteryTime = "バッテリー残り時間"
     case soundIcon = "出力先アイコン", volume = "音量", volumeBar = "音量バー"
@@ -47,7 +48,7 @@ enum Chart: String, CaseIterable, Codable {
     case systemPowerHistory = "消費電力グラフ"
 
     static func available(for widget: Widget) -> [Self] {
-        if widget == .codex { return [.codexIcon, .ring, .label, .value, .resetTime] }
+        if widget == .codex { return [.codexIcon, .codexGauge, .ring, .label, .value, .resetTime] }
         if widget == .battery { return [.batteryIcon, .batteryPercent, .batteryTime, .temperature, .systemPower, .inputPower, .ring, .systemPowerHistory] }
         if widget == .sound { return [.soundIcon, .volume, .volumeBar, .ring] }
         guard widget.isMetric else { return [] }
@@ -74,7 +75,7 @@ enum Chart: String, CaseIterable, Codable {
     }
 
     var allowsSecondary: Bool {
-        self != .ring && self != .bar && !showsHistory
+        self != .codexGauge && self != .ring && self != .bar && !showsHistory
     }
 
     static func rowChoices(for widget: Widget, secondary: Bool) -> [Self] {
@@ -93,7 +94,7 @@ enum Chart: String, CaseIterable, Codable {
             return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size),
                                               .useGlyphPathBounds).width
         case .resetTime: examples = ["23h 59m","7d 23h"]
-        case .codexIcon, .pie, .batteryIcon, .connection, .soundIcon, .volumeBar: return 30
+        case .codexGauge, .codexIcon, .pie, .batteryIcon, .connection, .soundIcon, .volumeBar: return 30
         case .ring: return 40
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
@@ -425,6 +426,47 @@ final class Strip: NSView {
         tinted.unlockFocus()
         return tinted
     }
+    static func drawCodexGauge(level: Double, in rect: CGRect, color: NSColor) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let scale = 0.92 * min(1,rect.width/26,rect.height/19)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x:rect.midX,y:rect.midY)
+        context.scaleBy(x:scale,y:scale)
+        let frame = CGRect(x:-12.25,y:-8.75,width:24.5,height:17.5)
+        let outline = NSBezierPath(roundedRect:frame,xRadius:3,yRadius:3)
+        color.set()
+        outline.lineWidth = 1.5
+        outline.stroke()
+
+        let prompt = NSBezierPath()
+        prompt.lineWidth = 1.8
+        prompt.lineCapStyle = .round
+        prompt.lineJoinStyle = .round
+        prompt.move(to:CGPoint(x:-7,y:4))
+        prompt.line(to:CGPoint(x:-3,y:0))
+        prompt.line(to:CGPoint(x:-7,y:-4))
+        prompt.move(to:CGPoint(x:0,y:-4))
+        prompt.line(to:CGPoint(x:6,y:-4))
+        let interior = frame.insetBy(dx:1.75,dy:1.75)
+        let width = interior.width*min(1,max(0,level))
+        context.saveGState()
+        context.clip(to:CGRect(x:interior.minX+width,y:interior.minY,
+                               width:interior.width-width,height:interior.height))
+        prompt.stroke()
+        context.restoreGState()
+
+        // Knock the prompt out of the filled area so it follows the menu bar background.
+        NSBezierPath(roundedRect:interior,xRadius:1.5,yRadius:1.5).addClip()
+        context.clip(to:CGRect(x:interior.minX,y:interior.minY,
+                               width:width,height:interior.height))
+        context.beginTransparencyLayer(auxiliaryInfo:nil)
+        interior.fill()
+        context.setBlendMode(.clear)
+        prompt.stroke()
+        context.endTransparencyLayer()
+    }
+
     private static func batteryImage(level: Double, configuration: NSImage.SymbolConfiguration) -> NSImage? {
         let empty = NSImage(systemSymbolName: "battery.0percent", accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
         guard level > 0, let empty,
@@ -583,6 +625,12 @@ final class Strip: NSView {
 
     private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, centered: Bool, secondary: Bool) {
         switch style {
+        case .codexGauge:
+            if let level = reading?.level {
+                Self.drawCodexGauge(level:level,in:rect,color:inkColor)
+            } else {
+                metricText("—",size:size,in:rect,centered:true)
+            }
         case .codexIcon:
             symbol("terminal", in:rect)
         case .resetTime:

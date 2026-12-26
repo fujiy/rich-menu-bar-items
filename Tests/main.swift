@@ -193,4 +193,7 @@ for countdown in ["6d 23h", "2h 35m"] {
     }
     precondition(size(at:0) == 16 && size(at:1) == 12 && size(at:3) == 16 && size(at:5) == 12)
 }
+precondition(Chart.rowChoices(for:.codex,secondary:false).contains(.codexGauge))
+precondition(!Chart.rowChoices(for:.codex,secondary:true).contains(.codexGauge))
+precondition(Chart.rowChoices(for:.codex,secondary:true).contains(.codexIcon))
 print("Checks passed")
