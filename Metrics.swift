@@ -185,7 +185,7 @@ final class Sampler {
             case .disk: result[w] = disk()
             case .network: result[w] = network()
             case .battery: result[w] = battery()
-            case .sound: result[w] = sound()
+            case .sound: result[w] = Self.sound()
             }
             guard var styles = sensors[w] else { continue }
             var reading = result[w] ?? Reading(value:"—", detail:"")
@@ -358,7 +358,7 @@ final class Sampler {
         return energyMode
     }
 
-    private func sound() -> Reading? {
+    static func sound() -> Reading? {
         let device = AudioRouting.current(AudioRouting.output)
         guard device != 0 else { return nil }
         let state = AudioRouting.Volume(device)

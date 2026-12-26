@@ -252,15 +252,19 @@ private final class VolumeMenuView: NSStackView {
         slider.isEnabled = volume.canSet
     }
 
+    var didEdit: (() -> Void)?
+
     @objc private func changeVolume(_ sender: NSSlider) {
         if !AudioRouting.Volume(device).set(sender.floatValue) { NSSound.beep() }
         update(AudioRouting.Volume(device))
+        didEdit?()
     }
 
     @objc private func toggleMute() {
         let volume = AudioRouting.Volume(device)
         if !volume.setMuted(!volume.muted) { NSSound.beep() }
         update(AudioRouting.Volume(device))
+        didEdit?()
     }
 }
 
@@ -268,12 +272,61 @@ final class AudioControls: NSObject {
     let bluetooth: BluetoothControls
     init(bluetooth: BluetoothControls) { self.bluetooth = bluetooth }
 
+    var outputChanged: (() -> Void)?
+    private var observed: AudioObjectID = 0
+    private var route = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: AudioRouting.global, mElement: 0)
+    private var property = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertySelectorWildcard,
+        mScope: AudioRouting.output, mElement: kAudioObjectPropertyElementWildcard)
+    private lazy var routeListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+        self?.observeOutput()
+        self?.outputChanged?()
+    }
+    private lazy var listener: AudioObjectPropertyListenerBlock = { [weak self] count, addresses in
+        for address in UnsafeBufferPointer(start: addresses, count: Int(count)) {
+            switch address.mSelector {
+            case kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar,
+                 kAudioHardwareServiceDeviceProperty_VirtualMainVolume:
+                self?.outputChanged?()
+                return
+            default: continue
+            }
+        }
+    }
+
+    func startObserving() {
+        AudioObjectAddPropertyListenerBlock(AudioRouting.system, &route, .main, routeListener)
+        observeOutput()
+    }
+
+    private func stopObservingDevice() {
+        guard observed != 0 else { return }
+        AudioObjectRemovePropertyListenerBlock(observed, &property, .main, listener)
+        observed = 0
+    }
+
+    func observeOutput() {
+        let device = AudioRouting.current(AudioRouting.output)
+        guard device != observed else { return }
+        stopObservingDevice()
+        if device != 0, AudioObjectAddPropertyListenerBlock(device, &property, .main, listener) == noErr {
+            observed = device
+        }
+    }
+
+    deinit {
+        AudioObjectRemovePropertyListenerBlock(AudioRouting.system, &route, .main, routeListener)
+        stopObservingDevice()
+    }
+
     func populate(_ menu: NSMenu) {
         menu.showsStateColumn = false
         let output = AudioRouting.current(AudioRouting.output)
         let volume = AudioRouting.Volume(output)
         let control = NSMenuItem()
-        control.view = VolumeMenuView(volume: volume)
+        let view = VolumeMenuView(volume: volume)
+        view.didEdit = outputChanged
+        control.view = view
         menu.addItem(control)
         if !volume.canSet { menu.detail(localized("出力機器側で音量調整")) }
         let accessories = bluetooth.pairedAccessories

@@ -869,6 +869,7 @@ final class Strip: NSView {
 
 final class Dashboard: NSObject, NSMenuDelegate {
     let prefs: Preferences
+    private var soundRevision = 0
     private let audio: AudioControls
     private let wifi = WiFiControls()
     private let sampler = Sampler()
@@ -915,6 +916,15 @@ final class Dashboard: NSObject, NSMenuDelegate {
         audio = AudioControls(bluetooth: BluetoothControls(defaults: defaults))
         super.init()
         prefs.reorder = { [weak self] order in self?.applyOrder(order) }
+        audio.outputChanged = { [weak self] in
+            guard let self, self.sampledWidgets.contains(.sound) else { return }
+            self.soundRevision &+= 1
+            let reading = Sampler.sound()
+            guard self.readings[.sound] != reading else { return }
+            self.readings[.sound] = reading
+            self.redraw([.sound])
+        }
+        audio.startObserving()
         prefs.changed = { [weak self] in self?.configure() }
         NotificationCenter.default.addObserver(self, selector:#selector(configure), name:NSApplication.didChangeScreenParametersNotification, object:nil)
         configure()
@@ -1025,6 +1035,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
         guard !busy, now >= nextSample - 0.1 else { return }
         busy = true
         nextSample = now + Double(prefs.interval)
+        let revision = soundRevision
         let enabled = sampledWidgets
         let sensors = sensorStyles(for:enabled)
         let showWarnings = prefs.warnings
@@ -1052,6 +1063,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
                         samples[w]?.warning = warnings[w,default:SustainedWarning()].update(candidate,now:now,interval:prefs.interval)
                     }
                 } else { warnings.removeAll() }
+                if enabled.contains(.sound) {
+                    audio.observeOutput()
+                    if revision != soundRevision { samples[.sound] = readings[.sound] }
+                }
                 let changed = enabled.filter { samples[$0] != readings[$0] }
                 readings = samples
                 history = history.filter { enabled.contains($0.key) }
