@@ -1,0 +1,51 @@
+"Rich Menu Bar Items.app/Contents/Resources/ja.lproj/Localizable.strings"
+  s_207dd9ef8fbaf3::t_5c5f335ca50694 127-148
+Dashboard.swift
+  s_29585472a93e21::t_d9d514822d6d20 807,809,862
+  s_29585472a93e21::t_0757e2aface9fd 721-733,737-740,768-770
+  s_29585472a93e21::t_e09b855a2e7559 771-772,781-784,857-861
+  s_29585472a93e21::t_bf191a68a9e99c 785,789,791,798,803-806,808,810-812,814,847
+  s_29585472a93e21::t_816957c477e0a6 705,718
+  s_29585472a93e21::t_05665c8a79acf0 706,710-711,714-717
+  s_29585472a93e21::t_638798eef1493e 864
+MetricMenu.swift
+  s_29585472a93e21::t_0757e2aface9fd 51,57-65
+Metrics.swift
+  s_29585472a93e21::t_05665c8a79acf0 110
+  s_29585472a93e21::t_816957c477e0a6 111
+"Rich Menu Bar Items.app/Contents/Resources/en.lproj/Localizable.strings"
+  s_207dd9ef8fbaf3::t_5c5f335ca50694 127-148
+"Rich Menu Bar Items.app/Contents/_CodeSignature/CodeResources"
+  s_29585472a93e21::t_a6ea8cdb8137d4 20,38,59,77
+AGENTS.md
+  h_cf2709b4c84c54 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2e35c6123f924fe6e3000be2f097136614aea6ad",
+  "prompts": {},
+  "humans": {
+    "h_cf2709b4c84c54": {
+      "author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  },
+  "sessions": {
+    "s_207dd9ef8fbaf3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ae32-e12a-7ce0-92a9-01cc321c622a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    },
+    "s_29585472a93e21": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ae39-d97e-7d93-8c96-552059127d50",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
