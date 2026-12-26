@@ -1,0 +1,21 @@
+LICENSE
+  s_bf8e796cbcd380::t_4cd2d31b9fd557 1-21
+README.md
+  s_bf8e796cbcd380::t_24d66fe4662d89 38-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "24b9443709150a27922e67e831302457df495858",
+  "prompts": {},
+  "sessions": {
+    "s_bf8e796cbcd380": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b095-ce4b-7f02-b7dc-8f5f2868987e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
