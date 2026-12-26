@@ -151,3 +151,12 @@
 "リセット" = "Resets";
 "Codex 残量" = "Codex remaining";
 "取得中…" = "Loading…";
+"今すぐ更新" = "Refresh now";
+"更新 %@" = "Updated %@";
+"週間枠" = "Weekly";
+"5時間枠" = "5-hour";
+"残り %d%%" = "%d%% left";
+"残り時間 %d%%" = "%d%% time left";
+"適正ペース" = "On pace";
+"均等ペース比 %+d pt" = "%+d pts vs. pace";
+"クレジット残高" = "Credits remaining";

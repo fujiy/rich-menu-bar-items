@@ -171,3 +171,70 @@ func detailSeriesColors(for widget: Widget) -> [NSColor] {
     let levels: [CGFloat] = widget == .cpu ? [0.85, 0.45] : [0.85, 0.55, 0.3]
     return levels.map { NSColor.labelColor.withAlphaComponent($0) }
 }
+
+final class CodexMenu: NSView {
+    override var isFlipped: Bool { true }
+    private var reading: Reading?
+
+    func update(_ value: Reading?) {
+        reading = value
+        let count = value?.codex?.windows.count ?? 0
+        let footer = value?.codex?.balance == nil ? 0 : 26
+        setFrameSize(NSSize(width:336,height:count == 0 ? 66 : 42 + 102*count + footer))
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        func label(_ text: String, _ y: CGFloat, right: Bool = false, bold: Bool = false,
+                   color: NSColor = .labelColor) {
+            let font = NSFont.monospacedDigitSystemFont(ofSize:bold ? 14 : 12,weight:bold ? .semibold : .regular)
+            let attrs: [NSAttributedString.Key:Any] = [.font:font,.foregroundColor:color]
+            let x = right ? bounds.width-16-text.size(withAttributes:attrs).width : 16
+            text.draw(at:NSPoint(x:x,y:y),withAttributes:attrs)
+        }
+        let plan = reading?.codex?.plan.map { $0 == "prolite" ? "Pro Lite" : $0.capitalized }
+        label(["Codex",plan].compactMap { $0 }.joined(separator:" · "),8,bold:true)
+        guard let snapshot = reading?.codex else {
+            label(reading?.detail ?? "—",34,color:.secondaryLabelColor)
+            return
+        }
+        if let updated = snapshot.updated {
+            let time = DateFormatter.localizedString(from:Date(timeIntervalSince1970:updated),dateStyle:.none,timeStyle:.short)
+            label(localized("更新 %@",time),10,right:true,color:.secondaryLabelColor)
+        }
+        let now = Date().timeIntervalSince1970
+        var y: CGFloat = 38
+        for window in snapshot.windows {
+            let title = window.windowDurationMins == 10080 ? localized("週間枠") :
+                window.windowDurationMins == 300 ? localized("5時間枠") : window.title
+            label(title,y,bold:true)
+            label(localized("残り %d%%",Int(window.remaining)),y,right:true,bold:true)
+            let track = NSRect(x:16,y:y+25,width:bounds.width-32,height:7)
+            NSColor.labelColor.withAlphaComponent(0.12).setFill()
+            NSBezierPath(roundedRect:track,xRadius:3.5,yRadius:3.5).fill()
+            var fill = track
+            fill.size.width *= window.remaining/100
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect:fill,xRadius:3.5,yRadius:3.5).fill()
+            if let left = window.timeLeft(at:now) {
+                let x = track.minX + track.width*left
+                NSColor.labelColor.setFill()
+                NSRect(x:x-1,y:track.minY-3,width:2,height:13).fill()
+                let delta = Int((window.remaining-left*100).rounded())
+                label(localized("残り時間 %d%%",Int((left*100).rounded())),y+41,color:.secondaryLabelColor)
+                label(delta == 0 ? localized("適正ペース") : localized("均等ペース比 %+d pt",delta),
+                      y+41,right:true,color:delta < 0 ? .systemOrange : .secondaryLabelColor)
+            }
+            if let reset = window.resetsAt {
+                let date = DateFormatter.localizedString(from:Date(timeIntervalSince1970:reset),dateStyle:.short,timeStyle:.short)
+                label(localized("リセット")+" "+date,y+64)
+                label(window.countdown(at:now),y+64,right:true)
+            }
+            y += 102
+        }
+        if let balance = snapshot.balance {
+            label(localized("クレジット残高"),y,color:.secondaryLabelColor)
+            label(String(format:"%.2f",balance),y,right:true)
+        }
+    }
+}

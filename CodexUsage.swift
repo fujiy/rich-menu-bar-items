@@ -1,7 +1,18 @@
 import Foundation
 
 struct CodexLimits: Decodable {
-    struct Window: Decodable {
+    struct Window: Decodable, Equatable {
+        func timeLeft(at now: TimeInterval) -> Double? {
+            guard let reset = resetsAt, let minutes = windowDurationMins, minutes > 0 else { return nil }
+            return min(1,max(0,(reset-now)/(Double(minutes)*60)))
+        }
+
+        // AppKit angles decrease clockwise. Equal time and quota left end at -270° (noon).
+        func arc(at now: TimeInterval) -> (start: Double, end: Double) {
+            let start = 90 - 360 * (1 - (timeLeft(at:now) ?? 1))
+            return (start, start - (remaining == 100 ? 353 : 3.6 * remaining))
+        }
+
         let usedPercent: Double
         let windowDurationMins: Int?
         let resetsAt: TimeInterval?
@@ -25,7 +36,18 @@ struct CodexLimits: Decodable {
     let primary: Window?
     let secondary: Window?
 
-    func reading(at now: TimeInterval) -> Reading? {
+    struct Credits: Decodable { let balance: String? }
+    var planType: String? = nil
+    var credits: Credits? = nil
+
+    struct Snapshot: Equatable {
+        let windows: [Window]
+        let plan: String?
+        let balance: Double?
+        let updated: TimeInterval?
+    }
+
+    func reading(at now: TimeInterval, updated: TimeInterval? = nil) -> Reading? {
         let windows = [primary,secondary].compactMap { $0 }.filter { ($0.resetsAt ?? .infinity) > now }
         guard let first = windows.first else { return nil }
         let detail = windows.map { window in
@@ -35,7 +57,9 @@ struct CodexLimits: Decodable {
             return "\(window.title)　\(Int(window.remaining))%　\(localized("リセット")) \(reset)"
         }.joined(separator:"\n")
         return Reading(value:"\(Int(first.remaining))%", detail:detail, level:first.remaining/100,
-                       resetTime:first.countdown(at:now))
+                       resetTime:first.countdown(at:now),
+                       codex:Snapshot(windows:windows,plan:planType,
+                                      balance:credits?.balance.flatMap(Double.init),updated:updated))
     }
 }
 
@@ -45,6 +69,13 @@ final class CodexUsage {
     private var limits: CodexLimits?
     private var nextPoll: TimeInterval = 0
     private var busy = false
+    private var updated: TimeInterval?
+
+    func requestRefresh() {
+        lock.lock()
+        nextPoll = 0
+        lock.unlock()
+    }
 
     func sample() -> Reading {
         lock.lock()
@@ -57,13 +88,14 @@ final class CodexUsage {
                 let time = Date().timeIntervalSince1970
                 lock.lock()
                 limits = result
+                updated = time
                 let reset = [result?.primary?.resetsAt,result?.secondary?.resetsAt].compactMap { $0 }.filter { $0 > time }.min()
                 nextPoll = min(time + 300, (reset ?? .infinity) + 1)
                 busy = false
                 lock.unlock()
             }
         }
-        return limits?.reading(at:now) ?? Reading(value:"—",detail:localized(busy ? "取得中…" : "取得できません"))
+        return limits?.reading(at:now,updated:updated) ?? Reading(value:"—",detail:localized(busy ? "取得中…" : "取得できません"))
     }
 
     private struct Reply: Decodable {

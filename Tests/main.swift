@@ -172,4 +172,25 @@ precondition(limits.reading(at:0)?.resetTime == "1h 1m")
 precondition(limits.reading(at:3601)?.value == "75%")
 precondition(weekly.countdown(at:0) == "1d 1h")
 precondition(limits.reading(at:90000) == nil)
+let paced = CodexLimits.Window(usedPercent:25,windowDurationMins:300,resetsAt:13500)
+precondition(paced.arc(at:0).start == 0 && paced.arc(at:0).end == -270)
+precondition(paced.arc(at:1800).end < -270)
+precondition(paced.arc(at:-1800).end > -270)
+let full = CodexLimits.Window(usedPercent:0,windowDurationMins:300,resetsAt:9000)
+precondition(full.arc(at:0).start == -90 && full.arc(at:0).end == -443)
+precondition(short.arc(at:0).start == short.arc(at:0).end)
+
+for countdown in ["6d 23h", "2h 35m"] {
+    let line = metricValueLine(countdown,size:16,width:120)
+    let runs = CTLineGetGlyphRuns(line) as! [CTRun]
+    func size(at index: Int) -> CGFloat {
+        let run = runs.first {
+            let range = CTRunGetStringRange($0)
+            return (range.location..<(range.location + range.length)).contains(index)
+        }!
+        let attributes = CTRunGetAttributes(run) as NSDictionary
+        return CTFontGetSize(attributes[kCTFontAttributeName] as! CTFont)
+    }
+    precondition(size(at:0) == 16 && size(at:1) == 12 && size(at:3) == 16 && size(at:5) == 12)
+}
 print("Checks passed")

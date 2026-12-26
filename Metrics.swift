@@ -68,6 +68,7 @@ struct Reading: Equatable {
     var parts: [Double] = []
     var level: Double? = nil
     var resetTime: String? = nil
+    var codex: CodexLimits.Snapshot? = nil
     var symbol: String? = nil
     var signalLevel: Double? = nil
     var accessorySymbol: String? = nil
@@ -168,6 +169,7 @@ struct TransferScale {
 
 final class Sampler {
     private let codex = CodexUsage()
+    func refreshCodex() { codex.requestRefresh() }
     private let host = mach_host_self()
     private let smc = SMCSensors()
     deinit { mach_port_deallocate(mach_task_self_, host) }

@@ -7,9 +7,13 @@ private func textLine(_ text: String, size: CGFloat, weight: NSFont.Weight = .re
     let font = NSFont.monospacedDigitSystemFont(ofSize:size,weight:weight)
     let string = NSMutableAttributedString(string:text,attributes:[.font:font,.foregroundColor:color])
     if smallerUnit, let lastDigit = text.lastIndex(where: \.isNumber) {
-        let unit = text.index(after:lastDigit)..<text.endIndex
+        let suffix = text.index(after:lastDigit)..<text.endIndex
         let unitFont = NSFont.monospacedDigitSystemFont(ofSize:size * 0.75,weight:weight)
-        string.addAttribute(.font,value:unitFont,range:NSRange(unit,in:text))
+        string.addAttribute(.font,value:unitFont,range:NSRange(suffix,in:text))
+        // Compound countdowns also have a unit before the last number.
+        for index in text[..<lastDigit].indices where text[index] == "d" || text[index] == "h" {
+            string.addAttribute(.font,value:unitFont,range:NSRange(index...index,in:text))
+        }
     }
     return CTLineCreateWithAttributedString(string)
 }
@@ -90,7 +94,7 @@ enum Chart: String, CaseIterable, Codable {
                                               .useGlyphPathBounds).width
         case .resetTime: examples = ["23h 59m","7d 23h"]
         case .codexIcon, .pie, .batteryIcon, .connection, .soundIcon, .volumeBar: return 30
-        case .ring: return 36
+        case .ring: return 40
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
         case .capacity: examples = ["999.99 GB / 999.99 GB"]
@@ -568,7 +572,7 @@ final class Strip: NSView {
         for element in row.elements {
             let rect = CGRect(x:x,y:bounds.minY+row.y,width:element.width,height:row.height)
             if element.chart == .ring {
-                drawRing(widget, reading:reading, contents:ringContents, in:rect.insetBy(dx:0,dy:-2))
+                drawRing(widget, reading:reading, contents:ringContents, in:rect.insetBy(dx:2,dy:-2))
             } else {
                 let size = element.chart == .value ? row.valueFontSize : row.fontSize
                 drawMetric(element.chart, widget:widget, reading:reading, in:rect, size:size, centered:row.elements.count == 1,secondary:row.secondary)
@@ -637,7 +641,7 @@ final class Strip: NSView {
     private func drawRing(_ widget: Widget, reading: Reading?, contents: [Chart], in rect: CGRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let center = CGPoint(x:rect.midX,y:rect.midY)
-        let radius = min(rect.height,rect.width) * 0.48
+        let radius = min(rect.height,rect.width) * 0.45
         let innerRadius = radius * 0.88
         let outer = CGRect(x:center.x-radius,y:center.y-radius,width:radius*2,height:radius*2)
         let inner = outer.insetBy(dx:radius-innerRadius,dy:radius-innerRadius)
@@ -654,7 +658,21 @@ final class Strip: NSView {
         }
         context.saveGState()
         ring.addClip()
-        let endAngle = drawPieSegments(parts, center:center, radius:radius,
+        if widget == .codex, let window = reading?.codex?.windows.first {
+            let arc = window.arc(at:Date().timeIntervalSince1970)
+            if arc.start > arc.end {
+                let path = NSBezierPath()
+                path.move(to:center)
+                path.appendArc(withCenter:center,radius:radius,startAngle:arc.start,endAngle:arc.end,clockwise:true)
+                path.close()
+                inkColor.setFill()
+                path.fill()
+            } else {
+                inkColor.withAlphaComponent(0.2).setFill()
+                outer.fill()
+            }
+        }
+        let endAngle = widget == .codex ? 90 : drawPieSegments(parts, center:center, radius:radius,
                                        omitLast:usesLevel || widget.showsUtilization || widget == .disk)
         context.restoreGState()
         if endAngle < 90 {
@@ -1380,7 +1398,9 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private func refreshDetails() {
         guard let menu = activeMenu, let slot = items.first(where:{ $0.value.menu === menu })?.key else { return }
         let widget = prefs.assignments[slot]
-        if let view = menu.items.first?.view as? MetricMenu {
+        if let view = menu.items.first?.view as? CodexMenu {
+            view.update(readings[widget])
+        } else if let view = menu.items.first?.view as? MetricMenu {
             let cutoff = ProcessInfo.processInfo.systemUptime - 600
             view.update(readings[widget],values:(history[widget] ?? []).compactMap { $0.time >= cutoff ? $0.value : nil })
         } else if let view = menu.items.first?.view as? BatteryMenu {
@@ -1393,6 +1413,11 @@ final class Dashboard: NSObject, NSMenuDelegate {
     }
     func menuDidClose(_ menu: NSMenu) {
         if activeMenu === menu { activeMenu = nil }
+    }
+    @objc private func refreshCodex() {
+        sampler.refreshCodex()
+        nextSample = 0
+        tick()
     }
     @objc private func openActivityMonitor() {
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.apple.ActivityMonitor") {
@@ -1415,8 +1440,13 @@ final class Dashboard: NSObject, NSMenuDelegate {
             audio.populate(menu)
             menu.addItem(.separator())
         } else if w == .codex {
-            menu.detail(localized("Codex 残量"))
-            for line in (readings[.codex]?.detail ?? "—").components(separatedBy:"\n") { menu.detail(line) }
+            let header = NSMenuItem()
+            let view = CodexMenu(frame:.zero)
+            view.update(readings[.codex])
+            header.view = view
+            menu.addItem(header)
+            menu.addItem(.separator())
+            menu.addItem(withTitle:localized("今すぐ更新"),action:#selector(refreshCodex),keyEquivalent:"r").target = self
             menu.addItem(.separator())
         } else if w == .network {
             wifi.populate(menu)
