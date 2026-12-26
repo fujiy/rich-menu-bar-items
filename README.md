@@ -2,7 +2,13 @@
 
 Show the time, battery level, volume, CPU and GPU usage, memory usage, disk activity, and network traffic in the macOS menu bar. Customize how each widget looks on the built-in display and external displays independently.
 
-![Example widgets in the macOS menu bar](widget-preview.png)
+**Built-in display**
+
+![Two-row menu bar with network speed, Codex usage, RAM, GPU and CPU history, battery power, volume, and date and time](widget-preview.png)
+
+**External display**
+
+![Single-row menu bar with Wi-Fi, Codex, RAM, GPU and CPU temperatures, battery, volume, and time](widget-preview-external.png)
 
 ## Build and run
 
