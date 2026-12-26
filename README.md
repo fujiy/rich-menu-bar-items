@@ -1,41 +1,45 @@
 # Rich Menu Bar Items
 
-macOS のメニューバーに時計、バッテリー、音量、CPU、GPU、メモリ、ディスク、ネットワークの情報を表示します。内蔵画面と外部ディスプレイで表示形式を変えられます。
+Show the time, battery level, volume, CPU and GPU usage, memory usage, disk activity, and network traffic in the macOS menu bar. Customize how each widget looks on the built-in display and external displays independently.
 
-![メニューバーの表示例](widget-preview.png)
+![Example widgets in the macOS menu bar](widget-preview.png)
 
-## ビルドと起動
+## Build and run
 
-ソースから手元の Mac 用にビルドします。ビルド済みアプリの配布はありません。
+Build the app from source on your Mac. This project does not publish prebuilt binaries.
 
-- macOS 15 以降をターゲットにしています。動作確認環境は Apple Silicon、macOS 27.3、Swift 6.4.4 です。
-- macOS 15 以降の SDK と Swift 6 系のコンパイラを含む Xcode または Command Line Tools が必要です。未導入ならターミナルで `xcode-select --install` を実行してください。
+### Requirements
 
-このリポジトリを clone するか、GitHub の **Code → Download ZIP** から取得して展開します。ターミナルで Makefile のあるディレクトリに移動し、次を実行します。
+- macOS 15 or later. The app has been tested on Apple silicon with macOS 27.3 and Swift 6.4.4.
+- Xcode or Command Line Tools with a Swift 6 compiler and the macOS 15 SDK or later. To install Command Line Tools, run `xcode-select --install` in Terminal.
+
+Clone the repository or choose **Code → Download ZIP** on GitHub and extract the archive. In Terminal, change to the directory containing the Makefile and run the following commands.
 
 ```sh
 make
 open "Rich Menu Bar Items.app"
 ```
 
-`make run` でもビルドと起動ができます。ビルド時にローカル用のアドホック署名を付けます。外部パッケージや Apple Developer アカウントは不要です。
+You can also run `make run` to build and launch the app in one step. The build uses ad hoc signing for local use. You don't need any third-party packages or an Apple Developer account.
 
-## 設定と更新
+## Settings and updates
 
-- メニューバーの項目を右クリックすると設定が開きます。左側のスイッチで表示項目を選び、ドラッグで並べ替えます。
-- ログイン時に起動する場合は、先にアプリを終了し、使い続ける場所（例として「アプリケーション」）へ移動してから開きます。**共通設定 → ログイン時に起動** をオンにし、承認が必要な場合は画面の案内に従ってください。
-- 更新時は起動中のアプリを終了し、最新のソースで `make -B` を実行します。移動した場合は同じ場所のアプリを置き換え、再起動してください。再ビルド後は権限とログイン項目の状態を確認してください。
+- **Customize widgets.** Right-click any widget in the menu bar to open Settings. Use the switches in the sidebar to show or hide widgets. Drag widgets to reorder them.
+- **Launch at login.** Quit the app, move it to a permanent location such as `/Applications`, and open it from there. Turn on **General → Launch at login**. If macOS asks for approval, follow the instructions in Settings.
+- **Update the app.** Quit the app and run `make -B` from the latest source directory. If you moved the app, replace the copy in that location with the new build. Reopen it and check its permissions and login item status.
 
-## 権限とデータ
+## Permissions and data
 
-- 周辺の Wi-Fi 名の表示には位置情報、ペアリング済み機器の接続操作には Bluetooth の許可を使います。Bluetooth の電源操作や SMC センサー値の取得には非公開のインターフェースを使うため、機種や OS によって利用できない場合があります。
-- バッテリー履歴は `pmset` のログを取り込み、`~/Library/Application Support/Rich Menu Bar Items/BatteryHistory.json` に保存します。
-- Codex は初期状態でオフです。有効にすると ChatGPT.app、Codex.app、/opt/homebrew/bin、/usr/local/bin の順に Codex CLI を探し、サインイン済みの CLI 経由で利用枠を取得します。通常は約5分ごとに通信します。
+- **Wi-Fi and Bluetooth.** The app uses Location Services to show nearby Wi-Fi network names and Bluetooth permission to connect to or disconnect from paired devices. Bluetooth power controls and SMC sensor readings rely on private interfaces and may be unavailable on some Mac models or macOS versions.
+- **Battery history.** The app imports battery history from `pmset` logs and stores it in `~/Library/Application Support/Rich Menu Bar Items/BatteryHistory.json`.
+- **Codex.** The Codex widget is off by default. When enabled, it looks for the Codex CLI in `ChatGPT.app`, `Codex.app`, `/opt/homebrew/bin`, and `/usr/local/bin`, in that order. It uses your signed-in CLI session to fetch usage limits, typically every five minutes.
 
-## 開発
+## Development
 
-`Sources/` に Swift コード、`Resources/` に日本語と英語のリソースがあります。`make test` は `Tests/main.swift` をアプリのエントリーポイントと差し替えてコンパイルし、チェックを実行します。テスト実行ファイルとモジュールキャッシュは `.build/` に生成されます。
+`Sources/` contains the Swift source files. `Resources/` contains English and Japanese localization files.
 
-## ライセンス
+Run `make test` to compile and run the checks using `Tests/main.swift` in place of the app's entry point. The test executable and module cache go in `.build/`.
+
+## License
 
 [MIT License](LICENSE)
