@@ -203,6 +203,7 @@ private struct DisplayControls: View {
             return combined ? "読み書きの合計速度" : "読み込み・書き込み速度"
         case .line where widget == .network: return "送信・受信速度"
         case .line where widget == .disk: return "読み込み・書き込み速度"
+        case .ring where widget == .codex, .value where widget == .codex: return "Codex 残量"
         case .pie, .ring:
             switch widget {
             case .disk: return "ディスク使用率"

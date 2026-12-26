@@ -146,3 +146,8 @@
 "CPU使用率" = "CPU usage";
 
 "メモリ使用率" = "Memory usage";
+"コードアイコン" = "Code icon";
+"リセットまでの時間" = "Time until reset";
+"リセット" = "Resets";
+"Codex 残量" = "Codex remaining";
+"取得中…" = "Loading…";

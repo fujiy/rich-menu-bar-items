@@ -163,4 +163,13 @@ for (chart, normal, overflow) in [(Chart.value, "99%", "100%"), (.temperature, "
     precondition(normalBounds == CTLineGetBoundsWithOptions(fullWidthLine,.useGlyphPathBounds))
     precondition(reducedBounds.width <= width + 0.01 && reducedBounds.height < normalBounds.height)
 }
+
+let weekly = CodexLimits.Window(usedPercent:25,windowDurationMins:10080,resetsAt:90000)
+let short = CodexLimits.Window(usedPercent:100,windowDurationMins:300,resetsAt:3601)
+let limits = CodexLimits(primary:short,secondary:weekly)
+precondition(limits.reading(at:0)?.level == 0)
+precondition(limits.reading(at:0)?.resetTime == "1h 1m")
+precondition(limits.reading(at:3601)?.value == "75%")
+precondition(weekly.countdown(at:0) == "1d 1h")
+precondition(limits.reading(at:90000) == nil)
 print("Checks passed")

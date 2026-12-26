@@ -8,6 +8,7 @@ import SystemConfiguration
 enum Widget: String, CaseIterable, Identifiable, Codable {
     case clock = "時計", battery = "バッテリー", sound = "サウンド"
     case cpu = "CPU", gpu = "GPU", ram = "RAM", disk = "Disk", network = "Network"
+    case codex = "Codex"
     var id: String { rawValue }
     var isMetric: Bool { [.cpu, .gpu, .ram, .disk, .network].contains(self) }
     var isTransfer: Bool { self == .disk || self == .network }
@@ -66,6 +67,7 @@ struct Reading: Equatable {
     var capacityParts: [Double] = []
     var parts: [Double] = []
     var level: Double? = nil
+    var resetTime: String? = nil
     var symbol: String? = nil
     var signalLevel: Double? = nil
     var accessorySymbol: String? = nil
@@ -165,6 +167,7 @@ struct TransferScale {
 }
 
 final class Sampler {
+    private let codex = CodexUsage()
     private let host = mach_host_self()
     private let smc = SMCSensors()
     deinit { mach_port_deallocate(mach_task_self_, host) }
@@ -178,6 +181,7 @@ final class Sampler {
         var result: [Widget: Reading] = [:]
         for w in enabled {
             switch w {
+            case .codex: result[w] = codex.sample()
             case .clock: break
             case .cpu: result[w] = cpu()
             case .gpu: result[w] = gpu()

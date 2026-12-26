@@ -36,12 +36,14 @@ enum Chart: String, CaseIterable, Codable {
     case filledLabel = "名前と使用率バー", filledValue = "数値と使用率バー"
     case connection = "接続状態アイコン"
     case batteryIcon = "バッテリーアイコン", batteryPercent = "バッテリー残量"
+    case codexIcon = "コードアイコン", resetTime = "リセットまでの時間"
     case batteryTime = "バッテリー残り時間"
     case soundIcon = "出力先アイコン", volume = "音量", volumeBar = "音量バー"
     case temperature = "温度", systemPower = "システム電力", inputPower = "入力電力"
     case systemPowerHistory = "消費電力グラフ"
 
     static func available(for widget: Widget) -> [Self] {
+        if widget == .codex { return [.codexIcon, .ring, .label, .value, .resetTime] }
         if widget == .battery { return [.batteryIcon, .batteryPercent, .batteryTime, .temperature, .systemPower, .inputPower, .ring, .systemPowerHistory] }
         if widget == .sound { return [.soundIcon, .volume, .volumeBar, .ring] }
         guard widget.isMetric else { return [] }
@@ -86,7 +88,8 @@ enum Chart: String, CaseIterable, Codable {
         case .label:
             return CTLineGetBoundsWithOptions(textLine(localized(widget.rawValue),size:size),
                                               .useGlyphPathBounds).width
-        case .pie, .batteryIcon, .connection, .soundIcon, .volumeBar: return 30
+        case .resetTime: examples = ["23h 59m","7d 23h"]
+        case .codexIcon, .pie, .batteryIcon, .connection, .soundIcon, .volumeBar: return 30
         case .ring: return 36
         case .value where widget.isTransfer:
             examples = ["999 B/s", "99.9 KB/s", "99.9 MB/s", "99.9 GB/s"]
@@ -249,7 +252,10 @@ final class Preferences: ObservableObject {
         var resolved = override
         resolved.auxiliary = override.auxiliary ?? (group == .builtin)
         let available = Chart.available(for:w)
-        if override.secondaryElements == nil, !available.isEmpty {
+        if w == .codex && override.elements == nil && override.secondaryElements == nil {
+            resolved.elements = [.ring, .resetTime]
+            resolved.secondaryElements = [.codexIcon]
+        } else if override.secondaryElements == nil, !available.isEmpty {
             let defaults: (primary: Chart, secondary: Chart)
             switch w {
             case .battery: defaults = (.batteryIcon, .batteryPercent)
@@ -291,7 +297,8 @@ final class Preferences: ObservableObject {
     init(_ defaults: UserDefaults) {
         self.defaults = defaults
         let saved = defaults.dictionary(forKey: "widgetPreferences") ?? [:]
-        let mapping = (saved["assignments"] as? [String] ?? []).compactMap(Widget.init(rawValue:))
+        var mapping = (saved["assignments"] as? [String] ?? []).compactMap(Widget.init(rawValue:))
+        if !mapping.contains(.codex) { mapping.append(.codex) }
         let initialMapping = mapping.count == Widget.allCases.count && Set(mapping) == Set(Widget.allCases) ? mapping : Widget.allCases
         assignments = initialMapping
         let original = (saved["enabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? Set(Widget.allCases)
@@ -304,7 +311,8 @@ final class Preferences: ObservableObject {
             enabled = original
         }
         options = (saved["options"] as? Data).flatMap { try? PropertyListDecoder().decode([String:[String:WidgetOptions]].self,from:$0) } ?? [:]
-        let order = (defaults.stringArray(forKey:"sidebarOrder") ?? []).compactMap(Widget.init(rawValue:))
+        var order = (defaults.stringArray(forKey:"sidebarOrder") ?? []).compactMap(Widget.init(rawValue:))
+        if !order.contains(.codex) { order.append(.codex) }
         orderedWidgets = order.count == Widget.allCases.count && Set(order) == Set(Widget.allCases) ? order : initialMapping
         charts = saved["charts"] as? [String:String] ?? [:]
         warnings = saved["warnings"] as? Bool ?? false
@@ -571,6 +579,10 @@ final class Strip: NSView {
 
     private func drawMetric(_ style: Chart, widget: Widget, reading: Reading?, in rect: CGRect, size: CGFloat, centered: Bool, secondary: Bool) {
         switch style {
+        case .codexIcon:
+            symbol("terminal", in:rect)
+        case .resetTime:
+            metricText(reading?.resetTime ?? "—",size:size,in:rect,centered:centered)
         case .batteryIcon:
             symbol("battery.0percent", in:rect, overlay:reading?.accessorySymbol, batteryLevel:reading?.level)
         case .soundIcon:
@@ -632,7 +644,7 @@ final class Strip: NSView {
         let ring = NSBezierPath(ovalIn:outer)
         ring.append(NSBezierPath(ovalIn:inner))
         ring.windingRule = .evenOdd
-        let usesLevel = widget == .battery || widget == .sound
+        let usesLevel = widget == .codex || widget == .battery || widget == .sound
         let parts: [Double]
         if usesLevel, let level = reading?.level, level.isFinite {
             let fraction = min(1,max(0,level))
@@ -1401,6 +1413,10 @@ final class Dashboard: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         if w == .sound {
             audio.populate(menu)
+            menu.addItem(.separator())
+        } else if w == .codex {
+            menu.detail(localized("Codex 残量"))
+            for line in (readings[.codex]?.detail ?? "—").components(separatedBy:"\n") { menu.detail(line) }
             menu.addItem(.separator())
         } else if w == .network {
             wifi.populate(menu)
