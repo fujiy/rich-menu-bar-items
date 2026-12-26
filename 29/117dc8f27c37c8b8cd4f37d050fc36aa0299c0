@@ -1,0 +1,19 @@
+README.md
+  s_bf8e796cbcd380::t_7eaf69cd3ad7ad 3,5,7,9,11,13-16,23-25,27-29,31,33-35,37,39,41,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "29117dc8f27c37c8b8cd4f37d050fc36aa0299c0",
+  "prompts": {},
+  "sessions": {
+    "s_bf8e796cbcd380": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b095-ce4b-7f02-b7dc-8f5f2868987e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yuki Fujihara <mail@fujiy.dev>"
+    }
+  }
+}
