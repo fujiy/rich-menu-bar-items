@@ -35,3 +35,7 @@ open "Rich Menu Bar Items.app"
 ## 開発
 
 `Sources/` に Swift コード、`Resources/` に日本語と英語のリソースがあります。`make test` は `Tests/main.swift` をアプリのエントリーポイントと差し替えてコンパイルし、チェックを実行します。テスト実行ファイルとモジュールキャッシュは `.build/` に生成されます。
+
+## ライセンス
+
+[MIT License](LICENSE)
