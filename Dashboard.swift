@@ -895,7 +895,11 @@ final class Dashboard: NSObject, NSMenuDelegate {
         var slot: Int
     }
     private var panels: [PanelKey:TopPanel] = [:]
-    private let nativeItems = !CommandLine.arguments.contains("--overlay-items")
+    private var nativeItems: Bool {
+        if CommandLine.arguments.contains("--overlay-items") { return false }
+        // AppKit can reuse the built-in status view bitmap on a second external display.
+        return NSScreen.screens.filter { DisplayGroup($0) == .external }.count < 2
+    }
     private var nativeStrips: [Int:Strip] = [:]
     private var anchors: [PanelKey:Anchor] = [:]
     private var items: [Int:NSStatusItem] = [:]
@@ -1183,8 +1187,15 @@ final class Dashboard: NSObject, NSMenuDelegate {
 
     private func position() {
         if nativeItems {
+            for panel in panels.values { panel.orderOut(nil) }
+            panels.removeAll()
+            anchors.removeAll()
             positionNativeItems()
             return
+        }
+        if !nativeStrips.isEmpty {
+            for slot in nativeStrips.keys { items[slot]?.view = nil }
+            nativeStrips.removeAll()
         }
         let screens = NSScreen.screens
         let number = NSDeviceDescriptionKey("NSScreenNumber")
