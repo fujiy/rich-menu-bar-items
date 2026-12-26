@@ -107,12 +107,8 @@ enum BatteryPowerState: String, Codable {
         }
     }
 
-    var color: NSColor {
-        switch self {
-        case .charging: return .labelColor
-        case .pluggedIn: return .labelColor.withAlphaComponent(0.65)
-        case .onBattery: return .labelColor.withAlphaComponent(0.4)
-        }
+    var historyColor: NSColor {
+        NSColor.labelColor.withAlphaComponent(self == .pluggedIn ? 0.65 : 1)
     }
 }
 

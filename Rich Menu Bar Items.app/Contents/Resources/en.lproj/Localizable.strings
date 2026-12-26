@@ -124,3 +124,25 @@
 "電源接続・充電なし" = "Plugged in, not charging";
 "直近24時間・15分平均" = "Last 24 hours · 15-min avg";
 "24時間前" = "24 h ago";
+
+"使用量 / 総容量" = "Used / Total";
+
+"送受信の合計速度" = "Combined network speed";
+
+"送信・受信速度" = "Upload and download speeds";
+
+"読み書きの合計速度" = "Combined disk speed";
+
+"読み込み・書き込み速度" = "Read and write speeds";
+
+"ディスク使用率" = "Disk space used";
+
+"CPU使用率の内訳" = "CPU usage breakdown";
+
+"メモリ使用量の内訳" = "Memory breakdown";
+
+"GPU使用率" = "GPU usage";
+
+"CPU使用率" = "CPU usage";
+
+"メモリ使用率" = "Memory usage";

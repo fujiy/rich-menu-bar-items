@@ -48,15 +48,21 @@ final class MetricMenu: NSView {
         label(localized("直近10分"),148,6,170,align:.right)
         chart.widget = widget
         chart.detailChart = true
-        chart.frame = NSRect(x:14,y:30,width:304,height:82)
+        chart.frame = NSRect(x:14,y:widget == .gpu ? 30 : 50,width:304,height:82)
         addSubview(chart)
         let offset: CGFloat = widget == .gpu ? 0 : 20
         if widget != .gpu {
             let names = widget == .cpu ? ["ユーザ", "システム"] : ["匿名", "固定", "圧縮"]
             let colors = detailSeriesColors(for: widget)
-            for (i, name) in names.enumerated() {
-                let item = label("● " + localized(name), CGFloat(14 + i * 100), 114, 100)
-                item.textColor = colors[i]
+            let items = names.map { label("● " + localized($0),0,29,100) }
+            let spacing: CGFloat = 14
+            for item in items { item.sizeToFit() }
+            let width = items.reduce(CGFloat.zero) { $0 + $1.frame.width } + CGFloat(items.count - 1) * spacing
+            var x = (bounds.width - width) / 2
+            for (item, color) in zip(items, colors) {
+                item.textColor = color
+                item.frame.origin.x = x
+                x = item.frame.maxX + spacing
             }
         }
         for (i,key) in ["現在","平均","最大"].enumerated() {
@@ -133,13 +139,6 @@ final class BatteryMenu: NSView {
             addSubview(chart)
         }
         powerChart.powerHistory = true
-        var legendX: CGFloat = 14
-        for state in [BatteryPowerState.charging, .pluggedIn, .onBattery] {
-            let item = label("● " + state.label,legendX,144,334-legendX)
-            item.textColor = state.color
-            item.sizeToFit()
-            legendX = item.frame.maxX + 12
-        }
     }
 
     required init?(coder: NSCoder) { fatalError() }

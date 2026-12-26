@@ -702,20 +702,42 @@ final class Strip: NSView {
             func x(_ time: Date) -> CGFloat {
                 plot.minX + plot.width * min(1,max(0,time.timeIntervalSince(history.start)/duration))
             }
-            for interval in history.states {
-                interval.state.color.withAlphaComponent(interval.state.color.alphaComponent * 0.32).setFill()
+            NSColor.labelColor.withAlphaComponent(0.18).setFill()
+            for interval in history.states where interval.state != .onBattery {
                 CGRect(x:x(interval.start),y:plot.minY,width:x(interval.end)-x(interval.start),height:plot.height).fill()
             }
-            inkColor.withAlphaComponent(0.82).setFill()
             for bucket in history.buckets {
-                let start = x(bucket.start), end = x(bucket.start + BatteryHistorySnapshot.bucketDuration)
+                let bucketEnd = min(history.end, bucket.start + BatteryHistorySnapshot.bucketDuration)
+                let start = x(bucket.start), end = x(bucketEnd)
                 guard end > start else { continue }
                 let spacing = min(0.7,(end-start)*0.3)
+                // Use the midpoint of the visible bin when power changes within it.
+                let bucketStart = max(history.start, bucket.start)
+                let time = bucketStart + bucketEnd.timeIntervalSince(bucketStart) / 2
+                let state = history.states.first { $0.start <= time && time < $0.end }?.state
+                (state?.historyColor ?? .labelColor).setFill()
                 CGRect(x:start+spacing/2,y:plot.minY,width:end-start-spacing,height:max(1,plot.height*bucket.average)).fill()
+            }
+            let calendar = Calendar.current
+            var tick = calendar.dateInterval(of:.hour, for:history.end)?.start ?? history.end
+            while tick >= history.start {
+                let hour = calendar.component(.hour, from:tick)
+                if hour.isMultiple(of:3) {
+                    let position = x(tick)
+                    inkColor.withAlphaComponent(0.35).setStroke()
+                    NSBezierPath.strokeLine(from:CGPoint(x:position,y:plot.minY-3),to:CGPoint(x:position,y:plot.minY))
+                    let left = min(plot.maxX-24,max(plot.minX,position-12))
+                    text(String(format:"%02d",hour),10,CGRect(x:left,y:bounds.minY,width:24,height:11))
+                }
+                tick.addTimeInterval(-3600)
             }
         } else {
             text("—",12,plot)
         }
+        drawPercentageAxis(in:plot)
+    }
+
+    private func drawPercentageAxis(in plot: CGRect) {
         for fraction in [0.0, 0.5, 1.0] {
             let y = plot.minY + fraction * plot.height
             inkColor.withAlphaComponent(0.2).setStroke()
@@ -723,8 +745,6 @@ final class Strip: NSView {
             let labelY = min(plot.maxY-10,max(plot.minY,y-5))
             text(localized("%.0f%%",fraction*100),10,CGRect(x:plot.maxX,y:labelY,width:43,height:10))
         }
-        text(localized("24時間前"),10,CGRect(x:plot.minX,y:bounds.minY,width:60,height:11))
-        text(localized("現在"),10,CGRect(x:plot.maxX-44,y:bounds.minY,width:44,height:11))
     }
 
     private func history(_ w: Widget, in bounds: CGRect, systemPower: Bool = false) {
@@ -745,7 +765,11 @@ final class Strip: NSView {
             text(localized("%.0f W",powerCeiling),10,CGRect(x:rect.maxX,y:rect.maxY-10,width:43,height:10))
             text("0 W",10,CGRect(x:rect.maxX,y:rect.minY,width:43,height:10))
         }
-        if detailChart && (w == .cpu || w == .ram) {
+        if detailChart && (w == .cpu || w == .gpu || w == .ram) {
+            rect.size.width -= 43
+            drawPercentageAxis(in:rect)
+        }
+        if detailChart && w == .ram {
             stackedHistory(samples, widget:w, in:rect, now:now, duration:duration)
             return
         }
@@ -754,33 +778,40 @@ final class Strip: NSView {
         let peak = bidirectional ? samples.reduce(1.0) { max($0, $1.upper ?? 0, $1.lower ?? 0) } : 1
         let ceiling = systemPower ? powerCeiling : bidirectional ? transferScale.update(peak:peak,now:now) : 1
         let height = bidirectional ? rect.height / 2 : rect.height
-        inkColor.withAlphaComponent(0.23).setStroke()
-        NSBezierPath.strokeLine(from: CGPoint(x: rect.minX, y: baseline), to: CGPoint(x: rect.maxX, y: baseline))
-        func drawSeries(_ field: KeyPath<SamplePoint, Double?>, direction: CGFloat) {
+        if w != .ram {
+            inkColor.withAlphaComponent(0.23).setStroke()
+            NSBezierPath.strokeLine(from: CGPoint(x: rect.minX, y: baseline), to: CGPoint(x: rect.maxX, y: baseline))
+        }
+        func drawSeries(direction: CGFloat, color: NSColor? = nil, valueFor: (SamplePoint) -> Double?) {
             var segment: [CGPoint] = []
             var previousTime: Double?
             for sample in samples {
-                if let value = sample[keyPath: field] {
+                if let value = valueFor(sample) {
                     if let previousTime, sample.time - previousTime > gap {
-                        drawHistorySegment(segment, baseline: baseline)
+                        drawHistorySegment(segment, baseline: baseline, color: color)
                         segment.removeAll(keepingCapacity: true)
                     }
                     segment.append(CGPoint(x: rect.maxX - (now - sample.time) / duration * rect.width,
                                            y: baseline + direction * min(1, value / ceiling) * height))
                     previousTime = sample.time
                 } else {
-                    drawHistorySegment(segment, baseline: baseline)
+                    drawHistorySegment(segment, baseline: baseline, color: color)
                     segment.removeAll(keepingCapacity: true)
                     previousTime = nil
                 }
             }
-            drawHistorySegment(segment, baseline: baseline)
+            drawHistorySegment(segment, baseline: baseline, color: color)
         }
-        if bidirectional {
-            drawSeries(\.upper, direction: 1)
-            drawSeries(\.lower, direction: -1)
+        if detailChart && w == .cpu {
+            let colors = detailSeriesColors(for: w)
+            // The two translucent fills overlap below the System line.
+            drawSeries(direction: 1, color: colors[0]) { $0.value }
+            drawSeries(direction: 1, color: colors[1]) { $0.parts?.last }
+        } else if bidirectional {
+            drawSeries(direction: 1) { $0.upper }
+            drawSeries(direction: -1) { $0.lower }
         } else {
-            drawSeries(systemPower ? \.systemPower : \.value, direction: 1)
+            drawSeries(direction: 1) { systemPower ? $0.systemPower : $0.value }
         }
     }
 
@@ -813,7 +844,7 @@ final class Strip: NSView {
         drawSegment()
     }
 
-    private func drawHistorySegment(_ points: [CGPoint], baseline: CGFloat) {
+    private func drawHistorySegment(_ points: [CGPoint], baseline: CGFloat, color: NSColor?) {
         guard let first = points.first, let last = points.last else { return }
         let path = NSBezierPath()
         path.move(to: points.count == 1 ? CGPoint(x: first.x - 0.5, y: first.y) : first)
@@ -823,9 +854,14 @@ final class Strip: NSView {
         area.line(to: CGPoint(x: last.x, y: baseline))
         area.line(to: CGPoint(x: first.x, y: baseline))
         area.close()
-        inkColor.withAlphaComponent(0.16).setFill()
+        if widget == .ram {
+            inkColor.withAlphaComponent(0.85).setFill()
+            area.fill()
+            return
+        }
+        (color ?? inkColor).withAlphaComponent(color == nil ? 0.16 : 0.1).setFill()
         area.fill()
-        inkColor.setStroke()
+        (color ?? inkColor).setStroke()
         path.lineWidth = 1.25
         path.stroke()
     }
