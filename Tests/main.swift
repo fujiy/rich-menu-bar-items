@@ -75,6 +75,9 @@ let suite = "local.dynamicsea.tests." + UUID().uuidString
 let defaults = UserDefaults(suiteName:suite)!
 defer { defaults.removePersistentDomain(forName:suite) }
 let preferences = Preferences(defaults)
+precondition(!preferences.enabled.contains(.codex))
+preferences.enabled.insert(.codex)
+precondition(Preferences(defaults).enabled.contains(.codex))
 precondition(!preferences.warnings)
 let battery = preferences.options(for:.battery,group:.builtin)
 precondition(battery.elements == [.batteryIcon] && battery.secondaryElements == [.batteryPercent])

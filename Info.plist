@@ -11,5 +11,6 @@
 <key>NSBluetoothAlwaysUsageDescription</key><string>Connect and disconnect paired Bluetooth devices from the Sound menu.</string>
 <key>NSLocationUsageDescription</key><string>Show the names of nearby Wi-Fi networks in the Network menu.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Show the names of nearby Wi-Fi networks in the Network menu.</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>

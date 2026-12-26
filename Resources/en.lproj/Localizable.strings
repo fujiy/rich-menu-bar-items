@@ -161,3 +161,5 @@
 "均等ペース比 %+d pt" = "%+d pts vs. pace";
 "クレジット残高" = "Credits remaining";
 "残量付きコードアイコン" = "Code icon with remaining quota";
+"ログイン時に起動" = "Launch at login";
+"システム設定でログイン項目を許可…" = "Allow in System Settings → Login Items…";

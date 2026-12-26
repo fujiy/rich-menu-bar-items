@@ -306,7 +306,7 @@ final class Preferences: ObservableObject {
         if !mapping.contains(.codex) { mapping.append(.codex) }
         let initialMapping = mapping.count == Widget.allCases.count && Set(mapping) == Set(Widget.allCases) ? mapping : Widget.allCases
         assignments = initialMapping
-        let original = (saved["enabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? Set(Widget.allCases)
+        let original = (saved["enabled"] as? [String]).map { Set($0.compactMap(Widget.init(rawValue:))) } ?? Set(Widget.allCases).subtracting([.codex])
         if saved["legacyEnabled"] == nil {
             let layouts = (saved["layouts"] as? Data).flatMap {
                 try? PropertyListDecoder().decode([String:LegacyDisplayLayout].self, from: $0)
@@ -1081,7 +1081,7 @@ final class Dashboard: NSObject, NSMenuDelegate {
     private var lastClockUnit = -1
     private var nextLayoutCheck = 0.0
     private var sampledWidgets: Set<Widget> {
-        if settings?.isVisible == true, let previewWidget, previewWidget != .clock {
+        if settings?.isVisible == true, let previewWidget, previewWidget != .clock, previewWidget != .codex {
             return selected.union([previewWidget])
         }
         return selected

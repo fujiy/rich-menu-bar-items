@@ -1,17 +1,21 @@
-.PHONY: all
+APP := Rich Menu Bar Items.app
+SOURCES := $(wildcard Sources/*.swift)
+FLAGS := -module-cache-path .build/module-cache -target $(shell uname -m)-apple-macosx15.0
+
+.PHONY: all test run
 all: Rich\ Menu\ Bar\ Items.app/Contents/MacOS/RichMenuBarItems
 
-SOURCES := main.swift TopPanel.swift Dashboard.swift Settings.swift MetricMenu.swift CodexUsage.swift Metrics.swift SMCSensors.swift BatteryHistory.swift Localization.swift AudioControls.swift BluetoothControls.swift SoundDeviceMenuRow.swift WiFiControls.swift
-
 Rich\ Menu\ Bar\ Items.app/Contents/MacOS/RichMenuBarItems: $(SOURCES) Makefile Info.plist $(wildcard Resources/*.lproj/*.strings)
-	mkdir -p "Rich Menu Bar Items.app/Contents/MacOS"
-	mkdir -p "Rich Menu Bar Items.app/Contents/Resources"
-	cp -R Resources/*.lproj "Rich Menu Bar Items.app/Contents/Resources/"
-	cp Info.plist "Rich Menu Bar Items.app/Contents/"
-	swiftc -O -module-cache-path /tmp/rich-menu-bar-items-swift-cache $(SOURCES) -o "$@"
-	codesign --force --sign - "Rich Menu Bar Items.app"
+	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
+	swiftc $(FLAGS) -O $(SOURCES) -o "$@"
+	cp -R Resources/*.lproj "$(APP)/Contents/Resources/"
+	cp Info.plist "$(APP)/Contents/"
+	codesign --force --sign - "$(APP)"
 
-.PHONY: test
+run: all
+	open "$(APP)"
+
 test:
-	swiftc -module-cache-path /tmp/rich-menu-bar-items-swift-cache $(filter-out main.swift,$(SOURCES)) Tests/main.swift -o /tmp/rich-menu-bar-items-tests
-	/tmp/rich-menu-bar-items-tests
+	mkdir -p .build
+	swiftc $(FLAGS) $(filter-out Sources/main.swift,$(SOURCES)) Tests/main.swift -o .build/tests
+	.build/tests

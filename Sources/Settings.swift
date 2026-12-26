@@ -1,3 +1,4 @@
+import ServiceManagement
 import AppKit
 import SwiftUI
 
@@ -81,6 +82,7 @@ struct SettingsView: View {
                         }
                         DisplayControls(prefs:prefs,widget:w,group:navigation.group,dashboard:dashboard)
                     } else {
+                        LoginItemSection()
                         Section(localized("システム状況")) {
                             Picker(localized("更新間隔"),selection:$prefs.interval) {
                                 ForEach([1,2,5,10],id:\.self) { Text(localized("%d 秒",$0)).tag($0) }
@@ -260,5 +262,42 @@ private struct StripPreview: NSViewRepresentable {
         view.previewOptions = options
         view.previewUsesSlotSpacing = usesSlotSpacing
         view.needsDisplay = true
+    }
+}
+
+private struct LoginItemSection: View {
+    @State private var status = SMAppService.mainApp.status
+    @State private var failure: String?
+
+    var body: some View {
+        Section {
+            Toggle(localized("ログイン時に起動"), isOn: Binding(
+                get: { status == .enabled || status == .requiresApproval },
+                set: update))
+            if status == .requiresApproval {
+                Button(localized("システム設定でログイン項目を許可…")) {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            }
+            if let failure {
+                Text(failure).font(.caption).foregroundStyle(.red)
+            }
+        }
+        .onAppear { status = SMAppService.mainApp.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            status = SMAppService.mainApp.status
+        }
+    }
+
+    private func update(_ enabled: Bool) {
+        let service = SMAppService.mainApp
+        failure = nil
+        do {
+            if enabled { try service.register() }
+            else { try service.unregister() }
+        } catch {
+            failure = error.localizedDescription
+        }
+        status = service.status
     }
 }
